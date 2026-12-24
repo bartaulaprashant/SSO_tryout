@@ -1,0 +1,377 @@
+# Progress — Basic PHP Application
+
+> Layer 3 shared state (canonical for current status, phase tracker, task
+> history, test log, and next steps). Update at the end of every run in
+> `docs/stages/05_document`.
+> Gate rule: code → tests pass → manual verify → docs updated → next stage.
+> Q&A and decisions: `docs/_config/decisions.md`; locked scope:
+> `docs/_config/requirements.md` §2.
+
+## Current Status
+
+- **Phase:** Phases 0–12 complete — design system, clay auth, triangle motion, Google SSO
+- **ICM:** Active from project start (2026-12-22); every phase ran through the staged ICM loop in `docs/stages/`
+- **Status:** Suite green (143/143); Google SSO implemented via OAuth 2.0 Authorization Code + PKCE (`POST /auth/google`, `GET /auth/google/callback`), verified-email linking/auto-provision, buttons on login/register when configured; PHP 8.5 `curl_close()` deprecation hotfix applied; live Google sign-in verified 2026-12-24 (Google-linked user created in dev DB); auth/API protection model unchanged (`docs/_config/architecture.md` §5); all pages follow `docs/_config/design-system.md`
+- **Last updated:** 2026-12-24
+
+## Phase Tracker
+
+| Phase | Name                                            | Status      | Tests | Verified | Docs |
+|-------|-------------------------------------------------|-------------|-------|----------|------|
+| 0     | Planning & environment setup                    | Done        | N/A   | Done     | Done |
+| 1     | Skeleton, config, DB layer, migrations, harness | Done        | 10/10 | Done     | Done |
+| 2     | HTTP core, views, home, errors, health          | Done        | 36/36 | Done     | Done |
+| 3     | Auth, sessions, CSRF & remember-me              | Done        | 68/68 | Done     | Done |
+| 4     | Notes CRUD (owner-scoped)                       | Done        | 84/84 | Done     | Done |
+| 5     | Search & pagination                             | Done        | 95/95 | Done     | Done |
+| 6     | File attachments                                | Done        | 112/112 | Done   | Done |
+| 7     | JSON API                                        | Done        | 120/120 | Done   | Done |
+| 8     | Final audit, regression & docs                  | Done        | 120/120 | Done   | Done |
+| 9     | Design system & UI consistency refactor         | Done        | 124/124 | Done   | Done |
+| 10    | Claymorphism auth pages + animated glass bg     | Done        | 126/126 | Done   | Done |
+| 11    | Auth background neutral triangle shapes         | Done        | 127/127 | Done   | Done |
+| 12    | Google SSO (OAuth 2.0 / OIDC)                   | Done        | 143/143 | Done (live verified 2026-12-24) | Done |
+
+## Phase 0 Tasks
+
+- [x] Create project directory
+- [x] Initialize ICM workspace (`AGENTS.md` / `CONTEXT.md`, `docs/_config/`,
+      `docs/shared/`, `docs/stages/`, `docs/setup/`, `docs/_templates/`,
+      `docs/skills/`)
+- [x] Environment audit (PHP modules, PostgreSQL, Composer, servers)
+- [x] Complete Q&A and lock design decisions
+- [x] Update requirements, architecture, phase plan, and testing plan
+- [x] User installs PostgreSQL PHP driver:
+      `sudo apt update && sudo apt install -y php8.5-pgsql`
+- [x] Verify `php -m | grep -i pgsql` shows `pdo_pgsql` and `pgsql`
+- [x] Approve start of Phase 1
+
+## Phase 1 Tasks
+
+- [x] Provision role `basic_php_app` and databases `basic_php_app` +
+      `basic_php_app_test`
+- [x] Create directory skeleton and `.env` / `.env.example` / `.gitignore`
+- [x] Implement `Config`, `Database`, `Migrator`, `bootstrap.php`, autoloader
+- [x] Write idempotent `database/schema.sql` and `bin/migrate.php`
+- [x] Build `tests/run.php` runner and Phase 1 test files
+- [x] `php -l`, migrate dev + test DBs, tests green
+
+## Phase 2 Tasks
+
+- [x] Implement `HttpException`, `Request`, `Response`, `Router`, `View`
+- [x] Implement `HomeController`, `ApiController::health`, front controller
+- [x] Create layout, home, 404/405/500 templates and `public/css/app.css`
+- [x] Write Phase 2 tests (Request, Router, Response, View, Controllers)
+- [x] Manual curl validation: `/`, `/api/health`, `/missing`, `POST /`, CSS
+- [x] Full suite green (36 passed, 0 failed)
+
+## Phase 3 Tasks
+
+- [x] Implement `Validator`, `Flash`, `Csrf`, `UserRepository`,
+      `RememberTokenRepository`, `Auth`, `RememberMe`
+- [x] Implement `AuthController`, register/login templates, nav auth state,
+      flash rendering, logout form
+- [x] Wire routes `/register`, `/login`, `/logout`; remember-me auto-login +
+      rotation in front controller; 403 error page for CSRF failures
+- [x] Tests: validation, hashing, duplicate username, login/logout, CSRF,
+      remember-me issue/validate/rotate/expire/revoke (68 passed)
+- [x] Manual curl: register, duplicate 422, missing CSRF 403, login with
+      remember cookie, rotation on reuse, logout revokes token; cookie flags
+      HttpOnly + SameSite=Lax verified
+
+## Phase 4 Tasks
+
+- [x] Implement `NoteRepository` (create/find/list/update/delete, owner-scoped,
+      newest-first)
+- [x] Implement `NoteController` (auth guard, CSRF, validation, CRUD actions)
+- [x] Create `notes/index.php`, `notes/form.php`, `notes/show.php`
+- [x] Wire `/notes`, `/notes/create`, `/notes/{id}`, `/notes/{id}/edit`,
+      `/notes/{id}/delete`; login redirects to `/notes`
+- [x] Tests: repository CRUD/isolation/ordering/updated_at + controller
+      auth/CSRF/validation/isolation (84 passed)
+- [x] Manual curl with two users: CRUD works, foreign show/edit/delete 404,
+      missing CSRF 403, delete removes note
+
+## Phase 5 Tasks
+
+- [x] Add `Paginator` with page clamping and offset/metadata helpers
+- [x] Add `NoteRepository::searchForUser()` / `countForUser()` with ILIKE
+      title+body search, escaped `%`/`_` literals, owner scope, limit/offset
+- [x] Update `NoteController::index` and `notes/index.php` with search form,
+      10-per-page list, pagination links preserving `q`
+- [x] Tests: repository search/special chars/slicing + controller search,
+      pagination, preserved query, out-of-range pages (95 passed)
+- [x] Manual curl with 12 notes: page 1/2, search, preserved q, special chars,
+      far page clamped
+
+## Phase 6 Tasks
+
+- [x] Implement `Upload` (extension + finfo MIME match, 2 MB limit, random
+      stored name outside public, delete/resolve with traversal guard)
+- [x] Add `Response::file()` download headers; extend `Request::fromGlobals()`
+      to use `$_POST` for multipart form fields (CSRF on multipart forms)
+- [x] Extend `NoteRepository` create/update for attachment columns; update
+      `NoteController` upload/replace/delete cleanup and owner-only download
+- [x] Update form (multipart + attachment field/current link) and show
+      (download card); wire `GET /notes/{id}/attachment`
+- [x] Tests: Upload valid/invalid/oversize/traversal/delete + controller
+      upload/download/auth/replace/keep/validation/delete cleanup (112 passed)
+- [x] Manual curl: invalid PHP rejected 422, PNG upload/download bytes match,
+      foreign download 404, delete removes file, no upload leftovers
+
+## Phase 7 Tasks
+
+- [x] Rewrite `ApiController` with `health`, `csrf`, `index`, `store`, `show`,
+      `update`, `destroy`; JSON success/error envelopes; header CSRF check
+- [x] Wire `/api/health`, `/api/csrf`, `/api/notes` (GET/POST),
+      `/api/notes/{id}` (GET/PUT/DELETE); JSON error responses for `/api/*`
+      paths in front controller catch blocks
+- [x] Update `tests/ControllerTest` for new `ApiController` constructor
+- [x] Write `tests/ApiTest.php`: 401 unauth, 403 missing/wrong CSRF header,
+      csrf token endpoint, list q/page metadata, 201 create + 422 validation,
+      owner show/update/delete 200/204, 404 foreign/missing, error envelope
+      shape, attachment cleanup on API delete (120 passed)
+- [x] Manual curl cookie-jar flow: 403 without header, 201 create, 200 show,
+      200 update, 422 validation, search meta, 204 delete, 404 after delete,
+      401 unauth, 200 public health, JSON 404/405 for unknown API routes
+
+## Phase 8 Tasks
+
+- [x] `php -l` clean on all 47 PHP files
+- [x] Dropped test schema, ran full suite twice from clean DB: 120 passed both,
+      outputs identical; `php bin/migrate.php` idempotent on dev + test DBs
+- [x] Manual acceptance walk (criteria 1–9): home 200, unknown 404, health 200,
+      register/login/remember-me auto-login + rotation/logout, wrong password
+      422, 11 notes paginated + search, attachment upload/download/delete and
+      file removed, owner isolation HTML + API, API CSRF/401/403/404/201/204
+- [x] Cleaned manual test users, notes, and upload files; no leftovers
+- [x] Updated `docs/shared/progress.md`, `AGENTS.md` / `CONTEXT.md`,
+      `docs/_config/testing.md`; final acceptance checklist ticked
+
+## Phase 9 Tasks
+
+- [x] Design Q&A locked: bold/colorful maroon + ink palette with tinted accents,
+      Cormorant Garamond + Inter, crisp flat borders, sidebar after login,
+      Bootstrap Icons, tokens/classes/partials, refactor all pages
+- [x] Write canonical `docs/_config/design-system.md` (principles, tokens, shells,
+      page patterns, component recipes, partial contracts, do/don't, new-page
+      checklist)
+- [x] Implement design tokens + `app-*` component classes in `public/css/app.css`
+- [x] Add layout-less `View::partial()` and shared partials: `flash`,
+      `form-errors`, `page-header`, `empty-state`, `sidebar-nav`, `error-state`
+- [x] Refactor `layout.php` (public navbar vs authenticated sidebar + mobile
+      offcanvas), home, auth, notes index/view/form, error templates; load
+      Cormorant Garamond, Inter, Bootstrap Icons CDN
+- [x] Add `tests/DesignSystemTest.php` (partial escaping/contracts, shell
+      switching, authenticated note page classes, doc/tokens presence)
+- [x] `php -l` clean on all 64 PHP files; suite 124 passed, 0 failed
+- [x] Manual curl smoke: public home/login/404, CSS 200, logged-in sidebar +
+      empty state + note create/show/edit markup, API still 200; test user
+      cleaned, existing user data left untouched
+
+## Phase 10 Tasks
+
+- [x] Add `layout_auth.php`: full-viewport auth stage with no navigation
+      header/sidebar/footer, flash partial only + content
+- [x] Add animated tinted-glass background: exactly 3 `.auth-string` elements,
+      each one non-tiled single-path SVG string (`a`/`b`/`c`, white/gray paths,
+      1440x200 no-repeat), flowing top-to-bottom via GPU `translate3d(-18vh →
+      118vh)` over 10s linear with staggered delays `-3.33s`/`-6.67s` so only
+      2–3 strings are visible; monochrome black/charcoal stage + gray
+      `.auth-glass` (`backdrop-filter` blur/saturate 0.35; solid dark fallback);
+      reduced-motion slows to 18s (delays -6s/-12s) and global clamp excludes
+      `.auth-string`, so the flow always runs
+- [x] Redesign login + register templates as dark claymorphism: charcoal
+      `.auth-clay-card` (light text, border, layered dark/light clay shadows),
+      dark inset `.clay-input` fields, dark `.clay-check` checkbox, light
+      labels/help/switch links, alerts with dark clay shadows; maroon stays
+      only on `.clay-icon` and `.clay-btn`; clay tokens/shadows/radii in
+      `app.css` match the black-tinted background
+- [x] `AuthController` renders login/register (GET + validation errors) with
+      `layout_auth`; keep CSRF, remember checkbox, field names, error/old data
+- [x] Update `docs/_config/design-system.md` (§4 auth exception, §5.5 clay/glass
+      pattern, clay tokens, do/don't, checklist) and docs pointers
+- [x] Add `DesignSystemTest` cases for auth clay markup/escaping/no-nav and
+      clay CSS/SVG assets; suite 126 passed, 0 failed; lint clean (66 files)
+- [x] Manual curl: `/login` 200 (auth-page, 3 string elements, glass, clay, no navbar),
+      `/register` 200 (clay, 3 inputs, CSRF, no navbar), CSS + all string SVGs 200,
+      `/api/health` 200
+- [x] Verified live in headless Firefox WebDriver (normal + reduced motion):
+      transforms advance continuously at 10s/18s, 2–3 strings visible on
+      screen, dark card/input computed colors applied; tests assert 3
+      `.auth-string` spans/asset files and updated keyframes/colors
+
+## Phase 11 Tasks
+
+- [x] Add 12 `.auth-shape` spans inside `.auth-shapes` in `layout_auth.php`
+      (shared by login/register, decorative within existing `.auth-anim`)
+- [x] Add auth-scoped neutral grey shape tokens `--auth-shape-light/mid/dim/deep`
+      and CSS `clip-path` triangle shapes sized 28–36px (`--auth-shape-size`)
+- [x] Add three GPU-friendly, seamless transform loops (`auth-shapes-rotate`,
+      `auth-shapes-drift`, `auth-shapes-pulse`, 17–29s ease-in-out, negative
+      delays, 360deg loop closure, scales 0.92–1.1) with `will-change: transform`
+      on shapes only; neutral shape tokens live in `:root` beside clay tokens
+- [x] Extend reduced motion to freeze shapes (`animation: none !important`,
+      `will-change: auto`) while the auth string flow stays slowed
+- [x] Add `DesignSystemTest` coverage for 12 shapes on both auth pages, size
+      range, triangle clip-path, keyframes, and reduced-motion freeze
+- [x] Update `docs/_config/design-system.md` §5.5 and
+      `docs/_config/decisions.md`; suite 127 passed, 0 failed; lint clean
+- [x] Manual curl: `/login` + `/register` 200 with 12 shapes + 3 strings each,
+      `/css/app.css` 200; static CSS/geometry spot-check
+- [x] Addressed code-reviewer findings: closed drift/pulse keyframe rotation
+      seams at ±360deg, removed dead animation fallback vars, moved neutral
+      shape tokens to `:root`, strengthened `DesignSystemTest` (z-order,
+      transform-only keyframes, seamless loops, composed 25–40px bounds,
+      reduced-motion media scope), added Phase 11 to `docs/_config/testing.md`
+- [x] Re-layered `.auth-shapes` after `.auth-glass` (`z-index: 0`, above tint
+      and strings) and below `.auth-stage` (`z-index: 1`, clay card) so
+      triangles render crisp; test updated to enforce layer order
+- [x] Randomized shape placement per render: `layout_auth.php` shuffles 12
+      unique slots from CSS pool `.auth-slot--1`…`--24`; replaced fixed
+      `top`/`left` on shape modifiers with slot rules
+- [x] Reduced motion now slows shape loops 2.5× (`--auth-shape-slowdown`)
+      instead of freezing; `.auth-shape` excluded from global duration clamp;
+      tests, `docs/_config/design-system.md`, `testing.md`, decisions updated
+- [x] Motion tuning from user feedback: base sizes 24–30px, loops faster
+      13–21s, keyframes now animate opacity (0.35×–1.3× base) and scale
+      0.9–1.2 (composed 21.6–36px), reduced-motion slowdown reduced to 1.5×;
+      tests expanded and Firefox normal/reduced-motion computed checks pass
+
+## Phase 12 Tasks
+
+- [x] Plan approved (2026-12-24): Google OAuth 2.0 Authorization Code + PKCE/state/nonce, auto-create + verified-email link, PHP sessions kept, `php8.5-curl`, buttons on login/register when configured
+- [x] Schema: `users.email`, `users.google_sub`, nullable `password_hash`, partial unique indexes; idempotent `ALTER TABLE` additions; migrated dev + test DBs twice
+- [x] Added `HttpClient` + `CurlHttpClient` (TLS verify, timeouts), `GoogleAuth` (state/nonce/PKCE, token exchange, ID token claim validation, account resolution), `GoogleAuthController`, routes `POST /auth/google` + `GET /auth/google/callback`
+- [x] Updated `UserRepository` (find by sub/email, link, createGoogleUser, usernameExists), `Auth` (null-password guard), `AuthController` (googleEnabled flag), login/register templates (clay Google button + divider, CSRF POST), `app.css` clay styles, `.env.example` / `.env` keys
+- [x] `tests/GoogleAuthTest.php` (16 tests incl. `CurlHttpClient` deprecation regression, fake `HttpClient`); suite 143 passed, 0 failed; `php -l` clean
+- [x] Live callback hotfix: removed deprecated `curl_close()` from `CurlHttpClient` (PHP 8.5 converted its deprecation to an ErrorException under the project error handler); restart server after installing `php8.5-curl` so the long-running process loads the extension
+- [x] Verified curl extension; smoke: buttons hidden without config, unconfigured start flash, configured server :8001 redirect to Google with correct params, CSRF 403, bad-state callback flash, password login + API unaffected; smoke user cleaned; :8001 stopped
+- [x] Docs updated: requirements FR-16/schema, architecture routes/layout, design-system §5.5, conventions OAuth rules, environment curl, testing Phase 12, decisions log
+- [x] Live Google consent walkthrough (2026-12-24): user completed Google sign-in after hotfix; callback succeeded and two Google-linked users exist in dev DB; credentials live only in local `.env`
+
+## Environment Blocker
+
+Resolved 2026-12-22: `pdo_pgsql` and `pgsql` now loaded in PHP 8.5.4.
+Role `basic_php_app` owns `basic_php_app` and `basic_php_app_test`; credentials
+live in local `.env` only. Resolved 2026-12-24: `php8.5-curl` installed
+(`curl` loaded); Google Cloud OAuth Web client created and real keys placed
+only in local `.env`; live Google consent verified 2026-12-24 (restart the
+PHP server after installing extensions).
+
+## Test Log
+
+| Date       | Phase | Command | Result | Notes                               |
+|------------|-------|---------|--------|-------------------------------------|
+| 2026-12-22 | 0     | N/A     | N/A    | Planning only; no code yet          |
+| 2026-12-22 | 0     | `php -m`| Fail   | `pdo_pgsql` missing; install needed |
+| 2026-12-22 | 0     | `php -m \| grep -i pgsql` | Pass | `pdo_pgsql` + `pgsql` loaded |
+| 2026-12-22 | 1     | `php -l` all files | Pass | 10 PHP files clean |
+| 2026-12-22 | 1     | `php bin/migrate.php` (dev) | Pass | `basic_php_app` migrated |
+| 2026-12-22 | 1     | `php bin/migrate.php test` | Pass | `basic_php_app_test` migrated |
+| 2026-12-22 | 1     | `php tests/run.php` | Pass | 10 passed, 0 failed, exit 0 |
+| 2026-12-22 | 2     | `php -l` all files | Pass | Clean |
+| 2026-12-22 | 2     | `php tests/run.php` | Pass | 36 passed, 0 failed, exit 0 |
+| 2026-12-22 | 2     | `curl -i /` | Pass | 200 HTML home page |
+| 2026-12-22 | 2     | `curl -i /api/health` | Pass | 200 `{"status":"ok"}`, JSON type |
+| 2026-12-22 | 2     | `curl -i /missing` | Pass | 404 HTML error page |
+| 2026-12-22 | 2     | `curl -i -X POST /` | Pass | 405 HTML error page |
+| 2026-12-22 | 3     | `php -l` all files | Pass | Clean |
+| 2026-12-22 | 3     | `php tests/run.php` | Pass | 68 passed, 0 failed, exit 0 |
+| 2026-12-22 | 3     | curl register/login/logout | Pass | 302 redirects, hashed password stored |
+| 2026-12-22 | 3     | curl duplicate register | Pass | 422 with error message |
+| 2026-12-22 | 3     | curl POST login without CSRF | Pass | 403 rejected |
+| 2026-12-22 | 3     | curl remember-me reuse | Pass | auto-login + token rotated; HttpOnly + SameSite=Lax |
+| 2026-12-22 | 3     | curl logout | Pass | session cleared, cookie cleared, DB tokens 0 |
+| 2026-12-22 | 4     | `php -l` all files | Pass | Clean |
+| 2026-12-22 | 4     | `php tests/run.php` | Pass | 84 passed, 0 failed, exit 0 |
+| 2026-12-22 | 4     | curl notes CRUD (two users) | Pass | create/view/edit/delete; list newest-first |
+| 2026-12-22 | 4     | curl foreign note access | Pass | show/edit/delete all 404, row intact |
+| 2026-12-22 | 4     | curl POST note without CSRF | Pass | 403 rejected |
+| 2026-12-22 | 4     | curl unauth GET /notes | Pass | 302 to /login |
+| 2026-12-22 | 5     | `php -l` all files | Pass | Clean |
+| 2026-12-22 | 5     | `php tests/run.php` | Pass | 95 passed, 0 failed, exit 0 |
+| 2026-12-22 | 5     | curl 12 notes page 1/2 | Pass | 10 per page, newest-first, Page 1/2 of 2 |
+| 2026-12-22 | 5     | curl search `?q=NEEDLE` | Pass | case-insensitive title/body filter |
+| 2026-12-22 | 5     | curl search + page 2 | Pass | pagination links preserve `q` |
+| 2026-12-22 | 5     | curl `?q=%25` and `?page=999` | Pass | literal %, far page clamped safely |
+| 2026-12-22 | 6     | `php -l` all files | Pass | Clean |
+| 2026-12-22 | 6     | `php tests/run.php` | Pass | 112 passed, 0 failed, exit 0 |
+| 2026-12-22 | 6     | curl multipart invalid attachment | Pass | 422 `File type is not allowed.` |
+| 2026-12-22 | 6     | curl multipart PNG upload | Pass | 302; random file in storage/uploads |
+| 2026-12-22 | 6     | curl owner download | Pass | 200 image/png, bytes match, attachment filename |
+| 2026-12-22 | 6     | curl foreign download | Pass | 404 |
+| 2026-12-22 | 6     | curl delete note with file | Pass | file removed, uploads dir empty |
+| 2026-12-22 | 7     | `php -l` all files | Pass | Clean |
+| 2026-12-22 | 7     | `php tests/run.php` | Pass | 120 passed, 0 failed, exit 0 |
+| 2026-12-22 | 7     | curl api login + `/api/csrf` | Pass | token matches session CSRF |
+| 2026-12-22 | 7     | curl API create without CSRF header | Pass | 403 `invalid_csrf` JSON |
+| 2026-12-22 | 7     | curl API CRUD + validation | Pass | 201/200/422/204 + list meta; 404 after delete |
+| 2026-12-22 | 7     | curl API unauth/unknown/wrong method | Pass | 401/404/405 JSON envelopes; health public 200 |
+| 2026-12-22 | 8     | `php -l` all 47 PHP files | Pass | Clean |
+| 2026-12-22 | 8     | clean test DB + `php tests/run.php` x2 | Pass | 120 passed both runs, identical output, exit 0 |
+| 2026-12-22 | 8     | `php bin/migrate.php` dev/test x2 | Pass | Idempotent on both DBs |
+| 2026-12-22 | 8     | curl acceptance walk (home/404/health) | Pass | 200 / 404 / 200 JSON |
+| 2026-12-22 | 8     | curl auth + remember-me rotation + logout | Pass | auto-login 200, token rotated, logout -> /notes 302 |
+| 2026-12-22 | 8     | curl 11 notes paging/search + isolation | Pass | Page 1/2 of 2; needle 1 match; user B 404 + empty list |
+| 2026-12-22 | 8     | curl attachment upload/download/delete | Pass | 302; 200 text/plain 22 bytes; file removed |
+| 2026-12-22 | 8     | curl API CSRF/CRUD/401/404 | Pass | 403/201/204/401/404 JSON envelopes |
+| 2026-12-22 | 8     | cleanup + leftovers check | Pass | test users/notes removed; uploads 0; no test-uploads |
+| 2026-12-22 | 9     | `php -l` all 64 PHP files (incl. templates) | Pass | Clean |
+| 2026-12-22 | 9     | `php tests/run.php` | Pass | 124 passed, 0 failed, exit 0 |
+| 2026-12-22 | 9     | curl public pages + `/css/app.css` | Pass | home public-nav/hero/features; login auth-card; 404 error-state; CSS 200 (25 KB) |
+| 2026-12-22 | 9     | curl logged-in shell + notes pages | Pass | sidebar+offcanvas, active nav, empty-state, note-card, show page-header/actions/CSRF, edit multipart |
+| 2026-12-22 | 9     | curl `/api/health` + `/api/csrf` | Pass | API unaffected; design_curl_user removed |
+| 2026-12-22 | 10    | `php -l` all 66 PHP files | Pass | Clean |
+| 2026-12-22 | 10    | `php tests/run.php` | Pass | 126 passed, 0 failed, exit 0 |
+| 2026-12-22 | 10    | curl `/login` + `/register` | Pass | auth-page + 3 strings + glass + clay card/inputs/CSRF; no public-nav/sidebar/footer |
+| 2026-12-22 | 10    | curl auth SVG/CSS assets + `/api/health` | Pass | both SVGs 200, CSS 200 (35 KB), health 200 |
+| 2026-12-22 | 10    | Firefox WebDriver animation check (normal + `ui.prefersReducedMotion=1`) | Pass | `.auth-string` transforms advance continuously; 14s/22s/30s and 24s/34s/44s states running; mirrored layer active |
+| 2026-12-22 | 10    | Firefox WebDriver final auth check (3 single-path strings, dark clay card) | Pass | 2–3 strings visible across 6 samples; 10s transforms advance; dark card/input/title computed colors and 3 SVG assets verified; suite 126/126, lint clean |
+| 2026-12-23 | 11    | `php -l` templates/layout_auth.php + tests/DesignSystemTest.php | Pass | Clean |
+| 2026-12-23 | 11    | `php tests/run.php` | Pass | 127 passed, 0 failed, exit 0 |
+| 2026-12-23 | 11    | curl `/login`, `/register`, `/css/app.css` | Pass | 200 each; 12 shapes + 3 strings per auth page; CSS brace balance 239/239 |
+| 2026-12-23 | 11    | Randomization + reduced-motion slow check | Pass | Each render gets 12 unique `.auth-slot--N` from 1–24; shape slowdown 2.5× under reduced motion; suite 127/127 |
+| 2026-12-24 | 12    | `php -m \| grep -i curl` + `function_exists('curl_init')` | Pass | `curl` loaded, true |
+| 2026-12-24 | 12    | `php -l` 10 changed/new PHP files | Pass | Clean |
+| 2026-12-24 | 12    | `php bin/migrate.php` + `test`, each ×2 | Pass | Idempotent on dev + test DBs |
+| 2026-12-24 | 12    | `php tests/run.php` | Pass | 142 passed, 0 failed, exit 0 (15 new Google SSO tests) |
+| 2026-12-24 | 12    | curl `/login`, `/register` without Google config | Pass | 200; no `/auth/google`; 12 shapes + 3 strings preserved |
+| 2026-12-24 | 12    | curl unconfigured `POST /auth/google` (with CSRF) | Pass | 302 `/login`; flash "Google sign-in is not configured." |
+| 2026-12-24 | 12    | configured :8001: buttons visible + CSRF | Pass | `/auth/google` form on login/register; POST without CSRF 403 |
+| 2026-12-24 | 12    | configured :8001: `POST /auth/google` | Pass | 302 to accounts.google.com with client_id, redirect_uri, response_type=code, scope, state, nonce, S256 challenge, prompt=select_account |
+| 2026-12-24 | 12    | configured :8001: bad-state callback | Pass | 302 `/login`; flash "Google sign-in failed. Please try again." |
+| 2026-12-24 | 12    | password auth + API regression smoke | Pass | register 302 `/login`, login 302 `/notes`, `/api/csrf` 200, health 200, unauth `/api/notes` 401; smoke user deleted (`DELETE 1`), :8001 stopped |
+| 2026-12-24 | 12    | lint/suite after docs prep | Pass | 142 passed, 0 failed, exit 0 |
+| 2026-12-24 | 12    | live Google callback (user) — first attempt | Fail | Server started before curl install: "curl extension is required"; server restarted |
+| 2026-12-24 | 12    | live Google callback (user) — second attempt | Fail | Google exchange ran but `finally curl_close()` triggered PHP 8.5 deprecation → ErrorException; removed `curl_close()` |
+| 2026-12-24 | 12    | `php -l` + `php tests/run.php` after hotfix | Pass | 143 passed, 0 failed, exit 0 (new CurlHttpClient regression test) |
+| 2026-12-24 | 12    | CLI `CurlHttpClient` GET `http://localhost:8000/api/health` | Pass | 200 `{"status":"ok"}` |
+| 2026-12-24 | 12    | live Google consent retry after hotfix | Pass | User confirmed working; Google-linked user(s) created in dev DB; callback logs show success |
+
+## Next Steps
+
+Phases 0–12 are complete. Every new task — feature, improvement, fix, or
+handoff — starts at `AGENTS.md` → `CONTEXT.md` and follows the full ICM stage
+loop: `docs/stages/01_plan` → `02_build` → `03_test` → `04_verify` →
+`05_document`.
+
+- **Google SSO (verified 2026-12-24):** live consent works with real Google
+  Cloud Web client keys in local `.env` (redirect URI
+  `http://localhost:8000/auth/google/callback`). For any deployment, update
+  both the Google Console Authorized redirect URI and `GOOGLE_REDIRECT_URI` to
+  the HTTPS host. Auth/SSO flow and token/session model are documented in
+  `docs/_config/architecture.md` §5; terms in `docs/shared/glossary.md`.
+  Limitations: logout is app-local (no Google/global SLO), no Google API
+  scopes/tokens stored, existing password accounts without an email cannot
+  auto-link (password login still works).
+- **Resume after handoff:** read `Current Status` and this section, then open
+  only the routed stage contract and its listed inputs.
+- **New feature or improvement:** enter at `01_plan`; map to FRs, list files,
+  tests, and manual checks, and wait for human scope approval before build.
+- **Before UI work:** read `docs/_config/design-system.md` and reuse its page
+  patterns, tokens/classes, and partials (auth pages use `layout_auth` + clay
+  pattern; Google button `.clay-btn--google` + `.auth-clay__divider`).
+- **Every change:** run `php -l` and `php tests/run.php`; keep
+  `docs/shared/progress.md`, affected `docs/_config/` references, and
+  `docs/_config/decisions.md` in sync.
