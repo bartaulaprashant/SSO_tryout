@@ -1,0 +1,1 @@
+- Implements SSO using Google Identity Service as the IDP. Also used opencode as the coding agent to plan, implement and test the entire project. Additionally used brainstorming skill for adding the SSO feature. 
