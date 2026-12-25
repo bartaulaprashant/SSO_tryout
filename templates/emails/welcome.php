@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\View;
 
 $username = (string) ($username ?? '');
+$loginInstruction = (string) ($loginInstruction ?? 'You can now log in with your username or your email address.');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -17,7 +18,7 @@ $username = (string) ($username ?? '');
         <h1 style="margin:0 0 16px;font-size:24px;line-height:1.2;">Welcome to Notes</h1>
         <p style="margin:0 0 12px;">Hi <?= View::e($username) ?>,</p>
         <p style="margin:0 0 12px;">Your account is ready and your email address is verified.</p>
-        <p style="margin:0 0 12px;">You can now log in with your username or your email address.</p>
+        <p style="margin:0 0 12px;"><?= View::e($loginInstruction) ?></p>
         <p style="margin:0;color:#6e6062;font-size:14px;">Thanks for joining Notes.</p>
     </div>
 </body>

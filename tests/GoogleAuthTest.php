@@ -13,6 +13,7 @@ use App\Flash;
 use App\GoogleAuth;
 use App\HttpClient;
 use App\HttpException;
+use App\Mail\EmailTemplates;
 use App\RememberMe;
 use App\Repositories\RememberTokenRepository;
 use App\Repositories\UserRepository;
@@ -53,7 +54,7 @@ function googleTestConfig(): void
     Config::set('GOOGLE_REDIRECT_URI', 'http://localhost:8000/auth/google/callback');
 }
 
-/** @return array{0: GoogleAuth, 1: FakeGoogleHttpClient, 2: Auth, 3: UserRepository, 4: PDO} */
+/** @return array{0: GoogleAuth, 1: FakeGoogleHttpClient, 2: Auth, 3: UserRepository, 4: PDO, 5: FakeMailer} */
 function googleTestEnv(): array
 {
     googleTestConfig();
@@ -66,9 +67,10 @@ function googleTestEnv(): array
     $users = new UserRepository($pdo);
     $auth = new Auth($users);
     $http = new FakeGoogleHttpClient();
-    $google = new GoogleAuth($users, $auth, $http);
+    $mailer = new FakeMailer();
+    $google = new GoogleAuth($users, $auth, $http, $mailer, new EmailTemplates());
 
-    return [$google, $http, $auth, $users, $pdo];
+    return [$google, $http, $auth, $users, $pdo, $mailer];
 }
 
 function googleTestCleanup(PDO $pdo): void
@@ -176,6 +178,140 @@ test('google start requires client credentials', function (): void {
 
     assertFalse($google->isConfigured());
     assertThrows(fn () => $google->startUrl(), RuntimeException::class, 'not configured');
+});
+
+test('google auto-created account receives one google welcome email', function (): void {
+    [$google, $http, $auth, $users, $pdo, $mailer] = googleTestEnv();
+
+    [, $query] = googleTestStart($google);
+    googleTestTokenResponse($http, googleTestClaims($query, [
+        'sub' => 'gtest-sub-welcome',
+        'email' => 'Welcome.User@gtest.example',
+    ]));
+    $result = $google->handleCallback(['state' => $query['state'], 'code' => 'code-welcome']);
+
+    assertTrue($result['ok'], 'callback should succeed: ' . (string) $result['error']);
+    $user = $users->findByGoogleSub('gtest-sub-welcome');
+    assertNotNull($user);
+    assertSame('welcome_user', $user['username']);
+    assertSame(1, count($mailer->sent));
+    $welcome = $mailer->sent[0];
+    assertSame('welcome.user@gtest.example', $welcome['to_email']);
+    assertSame('welcome_user', $welcome['to_name']);
+    assertContains('Welcome to Notes', $welcome['subject']);
+    assertContains('welcome_user', $welcome['html']);
+    assertContains('Continue with Google', $welcome['html']);
+    assertContains('Continue with Google', $welcome['text']);
+    assertFalse(str_contains($welcome['text'], 'username or email address'));
+    assertSame($result['user_id'], $auth->id());
+
+    googleTestCleanup($pdo);
+});
+
+test('google returning login does not resend welcome email', function (): void {
+    [$google, $http, $auth, $users, $pdo, $mailer] = googleTestEnv();
+
+    [, $query] = googleTestStart($google);
+    googleTestTokenResponse($http, googleTestClaims($query, [
+        'sub' => 'gtest-sub-returning',
+        'email' => 'returning@gtest.example',
+    ]));
+    $first = $google->handleCallback(['state' => $query['state'], 'code' => 'code-first']);
+    assertTrue($first['ok']);
+    assertSame(1, count($mailer->sent));
+
+    $_SESSION = [];
+    [, $query] = googleTestStart($google);
+    googleTestTokenResponse($http, googleTestClaims($query, [
+        'sub' => 'gtest-sub-returning',
+        'email' => 'returning@gtest.example',
+    ]));
+    $second = $google->handleCallback(['state' => $query['state'], 'code' => 'code-second']);
+    assertTrue($second['ok']);
+    assertSame($first['user_id'], $second['user_id']);
+    assertSame(1, count($mailer->sent));
+
+    googleTestCleanup($pdo);
+});
+
+test('linking an existing account by google email sends no welcome email', function (): void {
+    [$google, $http, $auth, $users, $pdo, $mailer] = googleTestEnv();
+
+    $stmt = $pdo->prepare(
+        'INSERT INTO users (username, password_hash, email)
+         VALUES (:username, :hash, :email) RETURNING id'
+    );
+    $stmt->execute([
+        'username' => 'gtest_link_welcome',
+        'hash' => password_hash('password123', PASSWORD_DEFAULT),
+        'email' => 'link.welcome@gtest.example',
+    ]);
+    $existingId = (int) $stmt->fetchColumn();
+
+    [, $query] = googleTestStart($google);
+    googleTestTokenResponse($http, googleTestClaims($query, [
+        'sub' => 'gtest-sub-link-welcome',
+        'email' => 'Link.Welcome@gtest.example',
+    ]));
+    $result = $google->handleCallback(['state' => $query['state'], 'code' => 'code-link-welcome']);
+
+    assertTrue($result['ok'], 'existing email should link: ' . (string) $result['error']);
+    assertSame($existingId, $result['user_id']);
+    assertSame('gtest-sub-link-welcome', $users->findById($existingId)['google_sub']);
+    assertSame(0, count($mailer->sent));
+
+    googleTestCleanup($pdo);
+});
+
+test('google welcome email failure does not block account creation or login', function (): void {
+    [$google, $http, $auth, $users, $pdo, $mailer] = googleTestEnv();
+    $mailer->failWith = new RuntimeException('smtp down');
+
+    [, $query] = googleTestStart($google);
+    googleTestTokenResponse($http, googleTestClaims($query, [
+        'sub' => 'gtest-sub-mailfail',
+        'email' => 'mailfail@gtest.example',
+    ]));
+    $result = $google->handleCallback(['state' => $query['state'], 'code' => 'code-mailfail']);
+
+    assertTrue($result['ok'], 'mail failure must not fail login: ' . (string) $result['error']);
+    assertSame(0, count($mailer->sent));
+    assertNotNull($users->findByGoogleSub('gtest-sub-mailfail'));
+    assertSame($result['user_id'], $auth->id());
+
+    googleTestCleanup($pdo);
+});
+
+test('failed and conflicting google callbacks send no welcome email', function (): void {
+    [$google, $http, $auth, $users, $pdo, $mailer] = googleTestEnv();
+
+    $result = $google->handleCallback(['code' => 'abc', 'state' => 'wrong']);
+    assertFalse($result['ok']);
+    assertSame(0, count($mailer->sent));
+
+    $stmt = $pdo->prepare(
+        'INSERT INTO users (username, password_hash, email, google_sub)
+         VALUES (:username, NULL, :email, :google_sub) RETURNING id'
+    );
+    $stmt->execute([
+        'username' => 'gtest_conflict_welcome',
+        'email' => 'conflict.welcome@gtest.example',
+        'google_sub' => 'gtest-sub-welcome-owner',
+    ]);
+    $stmt->fetchColumn();
+
+    [, $query] = googleTestStart($google);
+    googleTestTokenResponse($http, googleTestClaims($query, [
+        'sub' => 'gtest-sub-welcome-other',
+        'email' => 'conflict.welcome@gtest.example',
+    ]));
+    $result = $google->handleCallback(['state' => $query['state'], 'code' => 'code-conflict-welcome']);
+
+    assertFalse($result['ok']);
+    assertSame('account_conflict', $result['error']);
+    assertSame(0, count($mailer->sent));
+
+    googleTestCleanup($pdo);
 });
 
 test('google callback rejects missing or mismatched state and clears pending flow', function (): void {

@@ -70,7 +70,9 @@ recorded in `docs/shared/progress.md`. If a test fails, fix it before moving on.
   pending values live in the session (one-shot, 10 min TTL); outbound calls
   use cURL with TLS verification; provider tokens are never stored; only
   `email_verified=true` Google emails may link/create local users; Start is
-  CSRF-protected POST.
+  CSRF-protected POST. Google-created accounts get one Google-specific welcome
+  email best-effort (failure logged only); returning, linked, or failed
+  callbacks send none.
 - Cookies HttpOnly + SameSite=Lax.
 - Owner checks on every note and attachment read/update/delete/download;
   foreign or nonexistent resources return 404.

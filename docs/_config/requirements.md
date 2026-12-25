@@ -4,7 +4,8 @@
 > schema, and acceptance criteria. Update only through the Q&A / change
 > process recorded in `docs/_config/decisions.md`.
 >
-> Status: Final v1.2 (email OTP verification/welcome/password reset added 2026-12-25)
+> Status: Final v1.3 (Google-created account welcome email added 2026-12-25;
+> email OTP verification/welcome/password reset added 2026-12-25)
 > Last updated: 2026-12-25
 
 ## 1. Purpose
@@ -21,7 +22,7 @@ documented before the next phase begins.
 | System       | Notes app with authentication                                 |
 | Features     | Auth (email OTP verification + password reset), notes CRUD, search & pagination, file upload, JSON API |
 | Auth         | Open registration with email OTP verification + welcome email; username/email login; session + remember-me token rotation; password reset via email OTP |
-| SSO          | Google OAuth 2.0 Authorization Code + PKCE; verified-email linking/auto-provision; session login (decided 2026-12-24) |
+| SSO          | Google OAuth 2.0 Authorization Code + PKCE; verified-email linking/auto-provision; best-effort Google-specific welcome email on auto-created accounts; session login (decided 2026-12-24; welcome email 2026-12-25) |
 | Database     | PostgreSQL 18.7 via PDO (extension install required)          |
 | UI           | Bootstrap 5 via CDN + PHP templates + small custom CSS        |
 | Security     | Standard baseline (hashing, CSRF, session hardening, escaping)|
@@ -92,7 +93,7 @@ Out of scope (not selected): admin panel, activity log, dark/light theme.
 | FR-13 | Database schema applied idempotently via `php bin/migrate.php` (`database/schema.sql`). |
 | FR-14 | Configuration via `.env` (loaded by bootstrap); `.env.example` documents keys including `SMTP_HOST`, `SMTP_PORT`, `SMTP_ENCRYPTION`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_TIMEOUT`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`; secrets never documented or committed. |
 | FR-15 | Automated test suite runs with `php tests/run.php`, uses a dedicated test database, is deterministic, and exits 0 only if all tests pass. |
-| FR-16 | Google SSO: `POST /auth/google` (CSRF-protected) starts OAuth 2.0 Authorization Code flow with `state`, `nonce`, PKCE `S256`; `GET /auth/google/callback` validates state/code, exchanges at Google's token endpoint via cURL, validates ID token claims (`iss`, `aud`, `exp`, `nonce`, `email_verified`, `sub`, `email`), links by `google_sub` or verified email, auto-creates a local user (derived unique username, null password, `email_verified_at` set), logs in via the PHP session, and redirects `/notes`. Buttons appear on login/register only when Google config is present. |
+| FR-16 | Google SSO: `POST /auth/google` (CSRF-protected) starts OAuth 2.0 Authorization Code flow with `state`, `nonce`, PKCE `S256`; `GET /auth/google/callback` validates state/code, exchanges at Google's token endpoint via cURL, validates ID token claims (`iss`, `aud`, `exp`, `nonce`, `email_verified`, `sub`, `email`), links by `google_sub` or verified email, auto-creates a local user (derived unique username, null password, `email_verified_at` set), logs in via the PHP session, and redirects `/notes`. Newly auto-created Google accounts receive one Google-specific welcome email best-effort (using the `Continue with Google` sign-in instruction; mail failure is logged only and never blocks login/creation); returning `google_sub` logins, email-linked existing accounts, failed/conflicting callbacks do not send welcome mail. Buttons appear on login/register only when Google config is present. |
 | FR-17 | Email OTP verification: `POST /register` validates fields, stores session-only `pending_registration` (never plaintext password/OTP), sends a 6-digit code via PHPMailer, redirects `/register/verify`. `GET /register/verify` renders the OTP form on first view; any later GET/refresh clears pending and redirects `/register`. `POST /register/verify` validates CSRF/code (10-min TTL, max 5 attempts), creates the verified user with `email_verified_at`, clears pending, sends welcome email (failure logged only), and redirects `/login`. `POST /register/verify/resend` requires CSRF, enforces 60s cooldown, replaces the code/attempts/first-view flag, and redirects `/register/verify`. |
 | FR-18 | Password reset via email OTP: `GET/POST /forgot-password` requires CSRF on POST and returns a generic response (no enumeration; unknown or passwordless Google-only accounts get no email). Eligible accounts (non-null `password_hash`) receive a 6-digit OTP via PHPMailer stored hashed in `password_reset_otps` (10-min TTL, 60s resend cooldown, max 5 attempts). `GET/POST /reset-password` requires CSRF, validates email/code/new password, updates the password hash, bumps `users.session_version`, deletes reset rows and all remember tokens, logs out the current session, and redirects `/login`; old sessions, old passwords, and reused codes are rejected. |
 
@@ -140,6 +141,6 @@ role `basic_php_app`.
 6. `php bin/migrate.php` sets up the schema idempotently.
 7. `php tests/run.php` exits 0 with all tests passing.
 8. Unknown route returns 404; invalid input is rejected gracefully.
-9. Google SSO buttons appear on login/register when configured; OAuth flow redirects to Google with state/nonce/PKCE, callback validates and logs in, auto-creating/linking a local user; live consent verified 2026-12-24 with configured Google Cloud credentials in `.env`.
+9. Google SSO buttons appear on login/register when configured; OAuth flow redirects to Google with state/nonce/PKCE, callback validates and logs in, auto-creating/linking a local user; newly auto-created Google accounts receive one Google-specific welcome email best-effort without blocking login on mail failure; live consent verified 2026-12-24 with configured Google Cloud credentials in `.env`.
 10. Documentation reflects the final state.
 11. Password reset works via email OTP for eligible accounts: generic forgot-password response, 10-minute TTL/60s cooldown/5 attempts, rejected wrong/reused/expired codes, and a successful reset invalidates existing sessions, remember-me tokens, and unused reset codes.

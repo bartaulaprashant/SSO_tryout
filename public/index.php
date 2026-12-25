@@ -40,10 +40,10 @@ $auth = new Auth($users);
 $csrf = new Csrf();
 $rememberTokens = new RememberTokenRepository($pdo);
 $rememberMe = new RememberMe($rememberTokens);
-$googleAuth = new GoogleAuth($users, $auth, new CurlHttpClient());
 $mailer = new PhpMailerMailer();
 $otp = new Otp();
 $emailTemplates = new EmailTemplates();
+$googleAuth = new GoogleAuth($users, $auth, new CurlHttpClient(), $mailer, $emailTemplates);
 $registration = new Registration($users, $mailer, $otp, $emailTemplates);
 $passwordReset = new PasswordReset($users, new PasswordResetRepository($pdo), $rememberTokens, $mailer, $otp, $emailTemplates);
 

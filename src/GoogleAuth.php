@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Mail\EmailTemplates;
+use App\Mail\Mailer;
 use App\Repositories\UserRepository;
 use PDOException;
 use RuntimeException;
@@ -22,7 +24,9 @@ final class GoogleAuth
     public function __construct(
         private readonly UserRepository $users,
         private readonly Auth $auth,
-        private readonly HttpClient $http
+        private readonly HttpClient $http,
+        private readonly Mailer $mailer,
+        private readonly EmailTemplates $templates
     ) {
     }
 
@@ -270,11 +274,17 @@ final class GoogleAuth
         }
 
         if ($user === null) {
-            $userId = $this->createUser($email, $subject);
-            if (is_string($userId)) {
-                return $this->failure($userId);
+            $created = $this->createUser($email, $subject);
+            if ($created['error'] !== null) {
+                return $this->failure($created['error']);
             }
-            $user = $this->users->findById($userId);
+            if ($created['user_id'] === null) {
+                return $this->failure('account_error');
+            }
+            $user = $this->users->findById($created['user_id']);
+            if ($user !== null && $created['created']) {
+                $this->sendWelcome($user);
+            }
         }
 
         if ($user === null) {
@@ -286,7 +296,8 @@ final class GoogleAuth
         return ['ok' => true, 'user_id' => (int) $user['id'], 'error' => null];
     }
 
-    private function createUser(string $email, string $subject): int|string
+    /** @return array{user_id: int|null, created: bool, error: string|null} */
+    private function createUser(string $email, string $subject): array
     {
         $base = $this->usernameFromEmail($email);
 
@@ -297,25 +308,41 @@ final class GoogleAuth
             }
 
             try {
-                return $this->users->createGoogleUser($username, $email, $subject);
+                $userId = $this->users->createGoogleUser($username, $email, $subject);
+
+                return ['user_id' => $userId, 'created' => true, 'error' => null];
             } catch (PDOException $e) {
                 if ((string) $e->getCode() !== '23505') {
                     throw $e;
                 }
                 $existing = $this->users->findByGoogleSub($subject);
                 if ($existing !== null) {
-                    return (int) $existing['id'];
+                    return ['user_id' => (int) $existing['id'], 'created' => false, 'error' => null];
                 }
                 $byEmail = $this->users->findByEmail($email);
                 $existingSubject = $byEmail['google_sub'] ?? null;
                 if ($byEmail !== null && is_string($existingSubject) && $existingSubject !== ''
                     && $existingSubject !== $subject) {
-                    return 'account_conflict';
+                    return ['user_id' => null, 'created' => false, 'error' => 'account_conflict'];
                 }
             }
         }
 
-        return 'account_error';
+        return ['user_id' => null, 'created' => false, 'error' => 'account_error'];
+    }
+
+    /** @param array<string, mixed> $user */
+    private function sendWelcome(array $user): void
+    {
+        $username = (string) $user['username'];
+        $email = (string) $user['email'];
+
+        try {
+            $message = $this->templates->welcomeGoogle($username);
+            $this->mailer->send($email, $username, $message['subject'], $message['html'], $message['text']);
+        } catch (Throwable $e) {
+            error_log('Google welcome email failed: ' . $e->getMessage());
+        }
     }
 
     private function usernameFromEmail(string $email): string

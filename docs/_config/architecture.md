@@ -31,7 +31,7 @@ basic-php-application/
 │   │   ├── Mailer.php          # Mailer interface
 │   │   ├── PhpMailerMailer.php # PHPMailer SMTP adapter from SMTP_*/MAIL_FROM_* env
 │   │   └── EmailTemplates.php  # escaped OTP/welcome subjects + HTML/text bodies
-│   ├── GoogleAuth.php          # Google OAuth 2.0 code flow, state/nonce/PKCE, ID token claims, account resolution
+│   ├── GoogleAuth.php          # Google OAuth 2.0 code flow, state/nonce/PKCE, ID token claims, account resolution, Google welcome email
 │   ├── HttpClient.php          # outbound HTTP interface
 │   ├── CurlHttpClient.php      # cURL implementation (TLS verify, timeouts)
 │   ├── RememberMe.php          # selector:validator cookie + rotation
@@ -227,8 +227,12 @@ Google does not revoke an existing local session. Concept primer:
 6. Account resolution (`UserRepository`): find by `google_sub` → otherwise
    find by `lower(email)` and link `google_sub` if unlinked → otherwise create
    a local user with a derived unique username, `password_hash = NULL`, and
-   `email_verified_at` set. An email already linked to a different `google_sub`
-   is rejected (`account_conflict`).
+   `email_verified_at` set. Only a freshly inserted row receives one
+   Google-specific welcome email (best-effort via injected `Mailer` +
+   `EmailTemplates`; failures logged, never block login); returning `sub`,
+   email-linked existing accounts, and failed/conflicting callbacks send none.
+   An email already linked to a different `google_sub` is rejected
+   (`account_conflict`).
 7. `Auth::login()` regenerates the PHP session ID, flash success, redirect
    `/notes`. Any failure flashes a generic error and redirects `/login`, with
    pending OAuth state already cleared.

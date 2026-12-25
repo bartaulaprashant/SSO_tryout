@@ -38,11 +38,11 @@ on this machine). SMTP keys `SMTP_HOST`, `SMTP_PORT`, `SMTP_ENCRYPTION`,
 `MAIL_FROM_NAME` are documented in `.env.example`; real SMTP credentials live
 only in local `.env` and live delivery was verified 2026-12-25 (initial smoke
 had used a local SMTP catcher via process-env overrides before credentials were
-supplied). Dev DB data was wiped 2026-12-25 (`users`, `remember_tokens`,
-`notes`, `password_reset_otps` truncated; all 4 tables kept); two pre-existing
-orphaned files in `storage/uploads/` were left untouched. Live verification
-then created 1 verified dev account (0 notes, 0 remember tokens, 0 reset OTP
-rows).
+supplied). Dev DB was wiped 2026-12-25 (`users`, `remember_tokens`, `notes`,
+`password_reset_otps` truncated; all 4 tables kept); live verification created
+1 verified dev account, then a second user-requested wipe same day truncated
+all 4 tables again (2 users removed, 0 rows, identities reset). Two pre-existing
+orphaned files in `storage/uploads/` were left untouched.
 
 ## 2. Commands
 

@@ -284,6 +284,28 @@
   confirmed 2026-12-25, lint clean, dev + test migrations idempotent, docs
   updated 2026-12-25.
 
+### Phase 14 — Google-created account welcome email (completed 2026-12-25)
+- **Automated tests:** added 5 tests to `tests/GoogleAuthTest.php` and
+  extended `tests/EmailTest.php`.
+  - `GoogleAuthTest` covers one Google-specific welcome email on newly created
+    accounts (lowercased email/derived username, escaped username, Google
+    instruction, no password-login copy), no resend on returning `google_sub`,
+    no email when linking an existing password account by verified email, no
+    email on invalid-state/conflict callbacks, and mail failure still creating
+    and logging in the user while logging the failure.
+  - `EmailTest` covers `welcomeGoogle()` escaping/wording and confirms the
+    existing password welcome copy is unchanged.
+  - Result: **178 passed, 0 failed**, exit 0; `php -l` clean on changed files.
+- **Manual validation:** live server `/api/health` 200 and `/login` 200 with
+  `Continue with Google` (verifies updated `public/index.php` wiring); CLI
+  harness with fake Google HTTP client + real `PhpMailerMailer` + local SMTP
+  catcher on `127.0.0.1:1025` passed 20/20 checks (one welcome email via SMTP
+  for a new account, no resend on return, no email on link, mail-failure login
+  success + logged error); test DB cleanup 0 `gwsmoke` users; catcher stopped;
+  no dev DB or uploads touched.
+- **Gate:** suite 178/178 green, manual 20/20 checks, lint clean, docs updated
+  2026-12-25.
+
 ## 4. Definition of Done (every phase)
 
 - [ ] Feature implemented with minimal, readable code.
@@ -320,6 +342,7 @@
 - [x] Login/register and email-verification/forgot/reset pages use claymorphism
   `layout_auth` with animated tinted-glass background and no navigation header.
 - [x] Google SSO flow covered by fake-client tests + curl smoke; button hidden without config; live Google consent verified 2026-12-24 with real client credentials in local `.env`.
+- [x] Google-created accounts receive one Google-specific welcome email best-effort (verified 2026-12-25); returning/linked/failed callbacks send none and mail failure never blocks login.
 - [x] Email OTP verification/welcome/password reset live SMTP delivery verified by the user 2026-12-25 with real credentials in local `.env` only.
 
 ## 6. Test Log Location

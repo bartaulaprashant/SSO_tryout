@@ -9,9 +9,9 @@
 
 ## Current Status
 
-- **Phase:** Phases 0–13 complete — design system, clay auth, triangle motion, Google SSO, email verification/welcome/password reset OTP
+- **Phase:** Phases 0–14 complete — design system, clay auth, triangle motion, Google SSO, email verification/welcome/password reset OTP, Google-created account welcome email
 - **ICM:** Active from project start (2026-12-22); every phase ran through the staged ICM loop in `docs/stages/`
-- **Status:** Suite green (173/173); email OTP verification/welcome email/password reset implemented 2026-12-25 (Composer `phpmailer/phpmailer` v7.5.0, session-only pending registration, hashed OTPs, `password_reset_otps`, `session_version` session invalidation; manual curl smoke 208/0 using a local SMTP catcher; live SMTP delivery with real credentials in local `.env` confirmed working end-to-end 2026-12-25); Google SSO live sign-in verified 2026-12-24; dev DB wiped 2026-12-25 then live verification created 1 verified test account (tables kept; two pre-existing orphan uploads left); auth/API protection model unchanged (`docs/_config/architecture.md` §5); all pages follow `docs/_config/design-system.md`; feature hardening deferred to a future session starting at `01_plan`
+- **Status:** Suite green (178/178); email OTP verification/welcome email/password reset implemented 2026-12-25 (Composer `phpmailer/phpmailer` v7.5.0, session-only pending registration, hashed OTPs, `password_reset_otps`, `session_version` session invalidation; manual curl smoke 208/0 using a local SMTP catcher; live SMTP delivery with real credentials in local `.env` confirmed working end-to-end 2026-12-25); Google-created accounts now receive one Google-specific welcome email best-effort on actual auto-creation (returning/linked/failed callbacks excluded; failure logged only; manual CLI + local SMTP catcher harness 20/20); Google SSO live sign-in verified 2026-12-24; dev DB wiped again 2026-12-25 on user request (all 4 tables kept, 0 rows, identities reset; two pre-existing orphan uploads left); auth/API protection model unchanged (`docs/_config/architecture.md` §5); all pages follow `docs/_config/design-system.md`; feature hardening deferred to a future session starting at `01_plan`
 - **Last updated:** 2026-12-25
 
 ## Phase Tracker
@@ -32,6 +32,7 @@
 | 11    | Auth background neutral triangle shapes         | Done        | 127/127 | Done   | Done |
 | 12    | Google SSO (OAuth 2.0 / OIDC)                   | Done        | 143/143 | Done (live verified 2026-12-24) | Done |
 | 13    | Email OTP verification, welcome email & password reset | Done | 173/173 | Done (208/0 curl smoke; live SMTP verified 2026-12-25) | Done |
+| 14    | Google-created account welcome email               | Done        | 178/178 | Done (20/20 manual CLI+SMTP harness 2026-12-25) | Done |
 
 ## Phase 0 Tasks
 
@@ -263,6 +264,14 @@
 - [x] Docs updated: `requirements.md` (FR-17/FR-18, schema, acceptance), `architecture.md`, `conventions.md`, `design-system.md` §5.5, `environment.md`, `testing.md` Phase 13, `decisions.md`, `docs/shared/glossary.md`, `AGENTS.md`, `CONTEXT.md`, this file
 - [x] Live SMTP: user configured real SMTP credentials in local `.env` only and confirmed the feature works end-to-end 2026-12-25; docs updated to record live delivery and the 1 verified dev test account left in place; feature hardening deferred to a future session starting at `01_plan`
 
+## Phase 14 Tasks
+
+- [x] Plan approved (2026-12-25): Google-created accounts receive one Google-specific welcome email only on actual auto-creation; best-effort with logged failure; returning/linking/failed callbacks excluded; no schema/UI changes
+- [x] Build: injected `Mailer` + `EmailTemplates` into `GoogleAuth` (`createUser()` returns created flag; `sendWelcome()` logs failures); added `EmailTemplates::welcomeGoogle()` with escaped `loginInstruction` in `templates/emails/welcome.php`; rewired `public/index.php` to share mailer/templates
+- [x] Tests: 5 new `GoogleAuthTest` cases (new/returning/linking/failure/conflict) + `EmailTest` Google welcome copy/escaping; suite 178/178, lint clean on changed files
+- [x] Verification: `/api/health` + `/login` 200; CLI fake-Google + real PHPMailer + local SMTP catcher harness 20/20 (one Google welcome via SMTP, no resend/link/failure emails, failure logged, login succeeds); test DB cleaned (`gwsmoke_users=0`), catcher stopped; dev DB untouched
+- [x] Docs updated: `requirements.md` v1.3 (FR-16/AC 9), `architecture.md` §5, `conventions.md`, `testing.md` Phase 14/checklist, `decisions.md`, this file; stage outputs cleaned
+
 ## Environment Blocker
 
 Resolved 2026-12-22: `pdo_pgsql` and `pgsql` now loaded in PHP 8.5.4.
@@ -278,10 +287,11 @@ local Composer phar was used; `composer install` is required on fresh
 checkout). SMTP keys are documented in `.env.example`; real SMTP credentials
 were added to local `.env` only and live delivery was verified 2026-12-25
 (initial smoke had used a local SMTP catcher via process-env overrides). Dev DB
-wiped 2026-12-25 (`users`, `remember_tokens`, `notes`, `password_reset_otps`
-truncated; all 4 tables kept) and live verification created 1 verified dev
-account (0 notes/remember tokens/reset rows), left in place; two pre-existing
-orphaned `storage/uploads/` files were left untouched.
+was wiped 2026-12-25 (`users`, `remember_tokens`, `notes`,
+`password_reset_otps` truncated; all 4 tables kept); live verification created
+1 verified dev account, then a second user-requested wipe on 2026-12-25
+truncated all 4 tables again (2 users removed, 0 rows, identities reset); two
+pre-existing orphaned `storage/uploads/` files were left untouched.
 
 ## Test Log
 
@@ -382,13 +392,28 @@ orphaned `storage/uploads/` files were left untouched.
 | 2026-12-25 | 13    | curl smoke: forgot/reset password | Pass | Unknown/ineligible generic + no mail; known OTP mail; wrong code 422; valid reset 302 `/login`; old password fails/new works; reused code rejected; `session_version` bumped; remember tokens/reset rows deleted; old session + remember cookie invalid |
 | 2026-12-25 | 13    | curl smoke: auth design/assets/regression/cleanup | Pass | Verify/forgot/reset 200 `layout_auth` clay card/3 strings/12 shapes/CSRF/no nav; CSS + SVGs 200; notes CRUD/search/attachment + API 401/403/404/201/200/204 shapes; cleanup 0 rows, no smoke uploads, servers stopped |
 | 2026-12-25 | 13    | live SMTP end-to-end (user verification) | Pass | Real SMTP credentials added to local `.env` only; user confirmed feature works end-to-end; 1 verified dev account left in place; secrets not documented |
+| 2026-12-25 | 14    | plan approval | Pass | Scope approved: Google-created account welcome email only; no schema/UI changes |
+| 2026-12-25 | 14    | `php -l` 6 changed files | Pass | `GoogleAuth`, `EmailTemplates`, `welcome.php`, `index.php`, `GoogleAuthTest`, `EmailTest` clean |
+| 2026-12-25 | 14    | `php tests/run.php` | Pass | 178 passed, 0 failed, exit 0 (5 new Google welcome tests) |
+| 2026-12-25 | 14    | live server `/api/health` + `/login` | Pass | Health 200 JSON; login 200 containing `Continue with Google`; new `index.php` wiring loads |
+| 2026-12-25 | 14    | CLI Google callback + real PHPMailer + local SMTP catcher harness | Pass | 20/20 checks: one Google-specific welcome email via SMTP for new account; none on returning/linking/failure; mail failure logged and login succeeds; test DB `gwsmoke_users=0`, catcher stopped, dev DB untouched |
+| 2026-12-25 | 14    | user-requested fresh dev DB wipe | Pass | `TRUNCATE users, remember_tokens, notes, password_reset_otps RESTART IDENTITY CASCADE`; 2 users removed before, all 4 tables kept, 0 rows after, identities reset; upload files untouched |
 
 ## Next Steps
 
-Phases 0–13 are complete. Every new task — feature, improvement, fix, or
+Phases 0–14 are complete. Every new task — feature, improvement, fix, or
 handoff — starts at `AGENTS.md` → `CONTEXT.md` and follows the full ICM stage
 loop: `docs/stages/01_plan` → `02_build` → `03_test` → `04_verify` →
 `05_document`.
+
+- **Google-created welcome email (verified 2026-12-25):** suite 178/178 and a
+  20/20 CLI fake-Google + real `PhpMailerMailer` + local SMTP catcher harness
+  confirmed newly auto-created Google accounts receive one Google-specific
+  welcome email (the helper `Continue with Google`, not password-login copy);
+  returning `google_sub`, email-linked existing accounts, and failed/conflict
+  callbacks send none; mail failure is logged only and never blocks login.
+  Canonical facts: `docs/_config/requirements.md` FR-16/AC 9,
+  `architecture.md` §5, `conventions.md`, `testing.md` Phase 14.
 
 - **Email OTP / password reset (verified 2026-12-25):** suite 173/173, manual
   curl smoke 208/0 with a local SMTP catcher, and live SMTP delivery with real
@@ -399,9 +424,10 @@ loop: `docs/stages/01_plan` → `02_build` → `03_test` → `04_verify` →
   session-only; refresh on `/register/verify` clears pending and restarts;
   password reset is eligible only for accounts with a non-null `password_hash`,
   stays generic for unknown emails, and invalidates all app sessions, remember
-  tokens, and reset codes. Dev DB was wiped 2026-12-25 (4 tables kept) and live
-  verification created 1 verified dev account left in place (0 notes/remember
-  tokens/reset rows); two pre-existing orphan `storage/uploads/` files left
+  tokens, and reset codes. Dev DB was wiped 2026-12-25 (4 tables kept); live
+  verification created 1 verified dev account, then a second user-requested
+  wipe same day truncated all 4 tables again (2 users removed, 0 rows,
+  identities reset); two pre-existing orphan `storage/uploads/` files left
   untouched. Canonical facts: `docs/_config/requirements.md` FR-17/FR-18 + §6,
   `architecture.md` §5, `design-system.md` §5.5, `testing.md` Phase 13,
   `docs/shared/glossary.md`. Hardening is intentionally deferred to a future

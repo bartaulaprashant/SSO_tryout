@@ -81,6 +81,16 @@ test('email templates include escaped username and code in html and text', funct
     assertContains('&lt;carol&gt;', $welcome['html']);
     assertFalse(str_contains($welcome['html'], '<carol>'), 'welcome email HTML must escape username');
     assertContains('<carol>', $welcome['text']);
+    assertContains('username or your email address', $welcome['html']);
+    assertContains('username or email address', $welcome['text']);
+
+    $googleWelcome = $templates->welcomeGoogle('<dave>');
+    assertContains('Welcome to Notes', $googleWelcome['subject']);
+    assertContains('&lt;dave&gt;', $googleWelcome['html']);
+    assertFalse(str_contains($googleWelcome['html'], '<dave>'), 'google welcome email HTML must escape username');
+    assertContains('<dave>', $googleWelcome['text']);
+    assertContains('Continue with Google', $googleWelcome['html']);
+    assertContains('Continue with Google', $googleWelcome['text']);
 });
 
 test('php mailer reports missing configuration without network calls', function (): void {
