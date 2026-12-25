@@ -13,66 +13,40 @@ function testAuth(): Auth
     return new Auth(new UserRepository(Database::pdo()));
 }
 
-test('registration validation rejects bad username short password and mismatch', function (): void {
-    $auth = testAuth();
-
-    $r1 = $auth->register('ab', 'password123', 'password123');
-    assertFalse($r1['ok']);
-    assertTrue(isset($r1['errors']['username']));
-
-    $r2 = $auth->register('bad name', 'password123', 'password123');
-    assertFalse($r2['ok']);
-    assertTrue(isset($r2['errors']['username']));
-
-    $r3 = $auth->register('valid_name', 'short', 'short');
-    assertFalse($r3['ok']);
-    assertTrue(isset($r3['errors']['password']));
-
-    $r4 = $auth->register('valid_name', 'password123', 'different123');
-    assertFalse($r4['ok']);
-    assertTrue(isset($r4['errors']['password_confirmation']));
-});
-
-test('registration stores hashed password never plaintext', function (): void {
+test('login succeeds with username and keeps password hashed', function (): void {
     $auth = testAuth();
     $plain = 'secret-pass-123';
+    $userId = createVerifiedTestUser('alice', $plain);
 
-    $result = $auth->register('alice', $plain, $plain);
-
-    assertTrue($result['ok']);
-    assertNotNull($result['user_id']);
-
-    $user = (new UserRepository(Database::pdo()))->findById($result['user_id']);
+    $user = (new UserRepository(Database::pdo()))->findById($userId);
     assertNotNull($user);
     assertSame('alice', $user['username']);
     assertFalse($user['password_hash'] === $plain);
     assertTrue(password_verify($plain, (string) $user['password_hash']));
-});
+    assertNotNull($user['email_verified_at']);
 
-test('duplicate username is rejected', function (): void {
-    $auth = testAuth();
-
-    $first = $auth->register('bob', 'password123', 'password123');
-    assertTrue($first['ok']);
-
-    $second = $auth->register('bob', 'password456', 'password456');
-    assertFalse($second['ok']);
-    assertContains('already taken', $second['errors']['username'][0]);
-});
-
-test('login succeeds with correct credentials and sets auth state', function (): void {
-    $auth = testAuth();
-    $result = $auth->register('carol', 'password123', 'password123');
-
-    assertTrue($auth->attempt('carol', 'password123'));
+    assertTrue($auth->attempt('alice', $plain));
     assertTrue($auth->check());
-    assertSame($result['user_id'], $auth->id());
-    assertSame('carol', $auth->user()['username']);
+    assertSame($userId, $auth->id());
+    assertSame('alice', $auth->user()['username']);
 });
 
-test('login fails with wrong password or unknown user', function (): void {
+test('login succeeds with email case-insensitively', function (): void {
     $auth = testAuth();
-    $auth->register('dave', 'password123', 'password123');
+    $userId = createVerifiedTestUser('bob', 'password123', 'Bob.User@Example.Test');
+
+    assertTrue($auth->attempt('bob.user@example.test', 'password123'));
+    assertSame($userId, $auth->id());
+    assertSame('bob', $auth->user()['username']);
+
+    $auth->logout();
+    assertTrue($auth->attempt('  BOB.USER@EXAMPLE.TEST ', 'password123'));
+    assertSame($userId, $auth->id());
+});
+
+test('login fails with wrong password, unknown user, or google-only account', function (): void {
+    $auth = testAuth();
+    createVerifiedTestUser('dave');
 
     assertFalse($auth->attempt('dave', 'wrong-password'));
     assertFalse($auth->check());
@@ -80,12 +54,19 @@ test('login fails with wrong password or unknown user', function (): void {
 
     assertFalse($auth->attempt('nobody', 'password123'));
     assertFalse($auth->check());
+
+    $pdo = Database::pdo();
+    $pdo->prepare(
+        "INSERT INTO users (username, password_hash, email, google_sub, email_verified_at)
+         VALUES ('googleonly', NULL, 'googleonly@example.test', 'sub-googleonly', now())"
+    )->execute();
+    assertFalse($auth->attempt('googleonly', 'password123'));
+    assertFalse($auth->attempt('googleonly@example.test', ''));
 });
 
 test('logout clears auth state', function (): void {
     $auth = testAuth();
-    $auth->register('erin', 'password123', 'password123');
-    $auth->attempt('erin', 'password123');
+    loginVerifiedTestUser($auth, 'erin');
     assertTrue($auth->check());
 
     $auth->logout();
@@ -97,12 +78,27 @@ test('logout clears auth state', function (): void {
 
 test('loginById logs in existing user and rejects missing id', function (): void {
     $auth = testAuth();
-    $result = $auth->register('frank', 'password123', 'password123');
+    $userId = loginVerifiedTestUser($auth, 'frank');
     $auth->logout();
 
     assertFalse($auth->loginById(999999));
     assertFalse($auth->check());
 
-    assertTrue($auth->loginById((int) $result['user_id']));
+    assertTrue($auth->loginById($userId));
     assertSame('frank', $auth->user()['username']);
+});
+
+test('session is rejected when session_version changes after password reset', function (): void {
+    $auth = testAuth();
+    $userId = loginVerifiedTestUser($auth, 'grace');
+    assertTrue($auth->check());
+
+    (new UserRepository(Database::pdo()))->updatePasswordAndBumpSessionVersion(
+        $userId,
+        password_hash('new-password-123', PASSWORD_DEFAULT)
+    );
+
+    assertFalse($auth->check());
+    assertNull($auth->user());
+    assertNull($auth->id());
 });

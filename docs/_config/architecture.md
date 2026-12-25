@@ -23,7 +23,14 @@ basic-php-application/
 │   ├── Request.php             # method, path, query, body, files, headers
 │   ├── Response.php            # html, json, redirect, file, status helpers
 │   ├── View.php                # template rendering + layout-less partials
-│   ├── Auth.php                # register/login/logout/session state
+│   ├── Auth.php                # login/logout/session state + session_version check
+│   ├── Otp.php                 # 6-digit codes, hash/verify, 10-min TTL, 60s cooldown, 5 attempts
+│   ├── Registration.php        # session-only pending registration, OTP send/resend/verify, welcome email
+│   ├── PasswordReset.php       # reset OTP request/verify, password update, token/session invalidation
+│   ├── Mail/
+│   │   ├── Mailer.php          # Mailer interface
+│   │   ├── PhpMailerMailer.php # PHPMailer SMTP adapter from SMTP_*/MAIL_FROM_* env
+│   │   └── EmailTemplates.php  # escaped OTP/welcome subjects + HTML/text bodies
 │   ├── GoogleAuth.php          # Google OAuth 2.0 code flow, state/nonce/PKCE, ID token claims, account resolution
 │   ├── HttpClient.php          # outbound HTTP interface
 │   ├── CurlHttpClient.php      # cURL implementation (TLS verify, timeouts)
@@ -36,12 +43,15 @@ basic-php-application/
 │   ├── Controllers/
 │   │   ├── HomeController.php
 │   │   ├── AuthController.php
+│   │   ├── RegistrationController.php  # verify page, OTP verify/resend
+│   │   ├── PasswordResetController.php # forgot + reset pages
 │   │   ├── GoogleAuthController.php
 │   │   ├── NoteController.php
 │   │   └── ApiController.php   # /api/health, /api/csrf, /api/notes*
 │   └── Repositories/
 │       ├── UserRepository.php
 │       ├── RememberTokenRepository.php
+│       ├── PasswordResetRepository.php
 │       └── NoteRepository.php
 ├── templates/
 │   ├── layout.php              # public navbar / app sidebar shell + flash + CDNs
@@ -49,15 +59,19 @@ basic-php-application/
 │   ├── partials/               # flash, form-errors, page-header, empty-state,
 │   │                           # sidebar-nav, error-state (contracts in design-system §7)
 │   ├── home.php
-│   ├── auth/{register,login}.php
+│   ├── auth/{register,login,verify-email,forgot-password,reset-password}.php
+│   ├── emails/{registration-otp,password-reset-otp,welcome}.php
 │   ├── notes/{index,form,show}.php
 │   └── errors/{403,404,405,500}.php
-├── database/schema.sql         # idempotent DDL (users, remember_tokens, notes)
+├── database/schema.sql         # idempotent DDL (users, remember_tokens, password_reset_otps, notes)
 ├── bin/migrate.php             # applies schema.sql
 ├── storage/uploads/            # private uploaded files (never web-served)
+├── vendor/                     # Composer dependencies (gitignored; composer install)
+├── composer.json / composer.lock # phpmailer/phpmailer requirement
 ├── tests/
-│   ├── run.php                 # custom zero-dependency runner
-│   └── *Test.php               # module tests (test DB; GoogleAuthTest uses fake HttpClient)
+│   ├── run.php                 # custom zero-dependency test runner (no framework)
+│   ├── helpers.php             # FakeMailer + shared verified-user fixtures
+│   └── *Test.php               # module tests (test DB; fake HttpClient/Mailer)
 ├── .env.example / .env         # config keys / local secrets (never documented)
 ├── .opencode/                  # project-local opencode tooling
 │   ├── agent/code-reviewer.md  # read-only code review subagent
@@ -84,10 +98,13 @@ and is not part of the ICM docs tree. Global agent tool skills (e.g.
    session hardening).
 2. `Request::fromGlobals()` → `Router` matches method + path (`/notes/{id}`).
 3. Auth guard + CSRF (form `_csrf` or header `X-CSRF-Token`) run before state
-   changes. Google SSO runs in `GoogleAuthController` + `GoogleAuth`: start
-   stores one-shot state/nonce/PKCE verifier in the session; callback verifies
-   state, exchanges the code server-side, validates ID token claims, resolves
-   the local user, then logs in through `Auth::login()` (same PHP session).
+   changes. Email OTP flows use session-only pending registration
+   (`/register` → `/register/verify`) and hashed `password_reset_otps` rows
+   (`/forgot-password` → `/reset-password`). Google SSO runs in
+   `GoogleAuthController` + `GoogleAuth`: start stores one-shot
+   state/nonce/PKCE verifier in the session; callback verifies state, exchanges
+   the code server-side, validates ID token claims, resolves the local user,
+   then logs in through `Auth::login()` (same PHP session).
 4. Controllers stay thin: validate input, call repositories, render a `View`
    or return a JSON `Response`.
 5. Repositories own SQL (prepared statements only) and enforce owner scope.
@@ -98,9 +115,14 @@ and is not part of the ICM docs tree. Global agent tool skills (e.g.
 | Method    | Path                     | Auth | Notes                        |
 |-----------|--------------------------|------|------------------------------|
 | GET       | `/`                      | no   | Home page                    |
-| GET/POST  | `/register`              | no   | Create account               |
-| GET/POST  | `/login`                 | no   | Login (+ remember-me)        |
-| POST      | `/logout`                | yes  | Destroy session + token      |
+| GET/POST  | `/register`              | no   | Start registration (username/email/password → pending OTP) |
+| GET       | `/register/verify`       | no   | OTP form (first view only; refresh restarts) |
+| POST      | `/register/verify`       | no   | Verify email OTP (CSRF)      |
+| POST      | `/register/verify/resend`| no   | Resend registration OTP (CSRF) |
+| GET/POST  | `/login`                 | no   | Login username or email (+ remember-me) |
+| POST      | `/logout`                | yes  | Destroy session + revoke remember tokens |
+| GET/POST  | `/forgot-password`       | no   | Request password-reset OTP (generic response; CSRF on POST) |
+| GET/POST  | `/reset-password`        | no   | Reset password with email OTP (CSRF on POST) |
 | POST      | `/auth/google`           | no   | Start Google OAuth (CSRF)    |
 | GET       | `/auth/google/callback`  | no   | Google OAuth callback (state/`code`) |
 | GET       | `/notes`                 | yes  | List, `?q=&page=`            |
@@ -121,17 +143,56 @@ and is not part of the ICM docs tree. Global agent tool skills (e.g.
 
 Canonical rules are in `docs/_config/design-system.md`. Summary: `layout.php` renders
 the public top navbar when `authUser` is null and the authenticated ink sidebar
-+ mobile offcanvas when `authUser` is set; `/login` and `/register` use
++ mobile offcanvas when `authUser` is set; `/login`, `/register`,
+`/register/verify`, `/forgot-password`, and `/reset-password` use
 `layout_auth` (no nav/footer, dark clay card over animated tinted-glass
 background). Controllers pass `title`, `authUser`, `csrfToken`, and `flash`.
 Shared partials are called via `\App\View::partial('partials/<name>', $data)`.
 
-## 5. Authentication & Google SSO
+## 5. Authentication, Email OTP & Google SSO
 
-**Model:** Google is the identity provider (IdP); this app is the relying party
-(RP) and remains the authority for its own login state. Google proves *who the
-user is*; the app then issues its normal PHP session. Google access/refresh
-tokens are never stored or reused.
+**Google SSO model:** Google is the identity provider (IdP); this app is the
+relying party (RP) and remains the authority for its own login state. Google
+proves *who the user is*; the app then issues its normal PHP session. Google
+access/refresh tokens are never stored or reused.
+
+**Email verification (`src/Registration.php`, `src/Otp.php`):**
+- `POST /register` validates username/email/password, stores
+  `$_SESSION['pending_registration']` (username, lowercased email, password
+  hash, OTP hash, expiry, resend cooldown, attempts, first-view flag), sends a
+  6-digit OTP via PHPMailer, and redirects `/register/verify`. No `users` row
+  exists yet.
+- First `GET /register/verify` renders the OTP form and marks it shown; any
+  later GET/refresh clears pending and redirects `/register` with a restart
+  message. `POST /register/verify/resend` resets the first-view flag, enforces
+  the 60-second cooldown, replaces the hashed code/resets attempts, and
+  redirects `/register/verify`.
+- `POST /register/verify` enforces CSRF, 10-minute TTL, and max 5 attempts;
+  success creates the verified user (`email_verified_at`), clears pending,
+  sends the welcome email (failure logged only), and redirects `/login`.
+- OTP rules: 6-digit `random_int`, `password_hash` storage, 10-minute TTL,
+  60-second resend cooldown, max 5 attempts. Pending state is session-only;
+  closing the session/refreshing the verify page requires starting over.
+
+**Password reset (`src/PasswordReset.php`, `src/Repositories/PasswordResetRepository.php`):**
+- Eligible accounts are verified users with a non-null `password_hash`
+  (Google-only accounts keep using Google sign-in). `POST /forgot-password`
+  (CSRF) always returns the same generic message/redirect; unknown or
+  ineligible emails get no mail and no enumeration signal.
+- Request stores/replaces one hashed OTP row per user in `password_reset_otps`
+  with 10-minute TTL and 60-second resend cooldown, sending the code via
+  PHPMailer.
+- `POST /reset-password` (CSRF) validates email/code/new password and enforces
+  the TTL/5-attempt cap. Success updates the password hash, increments
+  `users.session_version`, deletes all reset OTP rows for the user, revokes all
+  remember tokens, logs out the current session, and redirects `/login`.
+  `Auth::login()` stores `session_version` in the session and `Auth::user()`
+  rejects stale versions; old passwords and reused/expired codes are rejected.
+
+**Login/session:** `POST /login` accepts exact username or case-insensitive
+email (`UserRepository::findByLogin()`) plus password. Session ID regenerates on
+login; logout destroys the local session, clears/revokes the presented
+remember-me cookie, and revokes all remember tokens for the user.
 
 **Semantics:** SSO shares the user's authentication session **at Google**, not
 this app's session. Each app using Google login still redirects to Google and
@@ -165,9 +226,9 @@ Google does not revoke an existing local session. Concept primer:
    discarded after this step.
 6. Account resolution (`UserRepository`): find by `google_sub` → otherwise
    find by `lower(email)` and link `google_sub` if unlinked → otherwise create
-   a local user with a derived unique username and `password_hash = NULL`. An
-   email already linked to a different `google_sub` is rejected
-   (`account_conflict`).
+   a local user with a derived unique username, `password_hash = NULL`, and
+   `email_verified_at` set. An email already linked to a different `google_sub`
+   is rejected (`account_conflict`).
 7. `Auth::login()` regenerates the PHP session ID, flash success, redirect
    `/notes`. Any failure flashes a generic error and redirects `/login`, with
    pending OAuth state already cleared.
@@ -178,14 +239,20 @@ Google does not revoke an existing local session. Concept primer:
 unauthenticated users to `/login`; API routes return `401` JSON without a
 session and `403 invalid_csrf` when the CSRF header is missing/wrong; owner
 checks return `404` for foreign resources. Remember-me stays password-login
-only (selector:validator, SHA-256 hash in DB, rotation, 30 days).
+only (selector:validator, SHA-256 hash in DB, rotation, 30 days) and is revoked
+on logout or password reset. Password reset increments `session_version` so
+all older app sessions are rejected on their next request.
 
 **Logout scope:** `POST /logout` (CSRF) destroys the local session, clears the
 remember-me cookie, and revokes remember tokens. It is app-local: Google and
 other applications keep their own sessions. OIDC single logout / Google logout
 redirect is not implemented.
 
-**Configuration:** `.env` keys `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
-`GOOGLE_REDIRECT_URI` (default `http://localhost:8000/auth/google/callback`);
+**Configuration:** Google keys `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+`GOOGLE_REDIRECT_URI` (default `http://localhost:8000/auth/google/callback`;
 exact redirect URI must also be registered in the Google Cloud OAuth Web
-client. Terms are defined in `docs/shared/glossary.md`.
+client). Email uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_ENCRYPTION`, `SMTP_USERNAME`,
+`SMTP_PASSWORD`, `SMTP_TIMEOUT`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` (all
+documented as placeholders in `.env.example`; real values live only in local
+`.env`). Bootstrap requires `vendor/autoload.php`; missing Composer deps fail
+clearly. Terms are defined in `docs/shared/glossary.md`.

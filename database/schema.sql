@@ -6,12 +6,23 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NULL,
     email VARCHAR(255) NULL,
     google_sub VARCHAR(255) NULL,
+    email_verified_at TIMESTAMPTZ NULL,
+    session_version INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub VARCHAR(255);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE users ALTER COLUMN session_version SET DEFAULT 1;
+
+UPDATE users
+SET email_verified_at = created_at
+WHERE email IS NOT NULL
+  AND google_sub IS NOT NULL
+  AND email_verified_at IS NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_key
     ON users (lower(email)) WHERE email IS NOT NULL;
@@ -49,3 +60,16 @@ CREATE INDEX IF NOT EXISTS notes_user_lower_title_idx
 
 CREATE INDEX IF NOT EXISTS remember_tokens_user_idx
     ON remember_tokens (user_id);
+
+CREATE TABLE IF NOT EXISTS password_reset_otps (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    otp_hash TEXT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS password_reset_otps_user_key
+    ON password_reset_otps (user_id);

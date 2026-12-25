@@ -36,10 +36,10 @@ $googleEnabled = $googleEnabled ?? false;
         <input type="hidden" name="_csrf" value="<?= View::e($csrfToken ?? '') ?>">
 
         <div class="clay-field">
-            <label for="username" class="clay-label">Username</label>
+            <label for="username" class="clay-label">Username or email</label>
             <input type="text" class="form-control clay-input" id="username" name="username"
                    value="<?= View::e($old['username'] ?? '') ?>"
-                   required autocomplete="username" placeholder="your_username">
+                   required autocomplete="username" placeholder="your_username or you@example.com">
         </div>
 
         <div class="clay-field">
@@ -47,6 +47,10 @@ $googleEnabled = $googleEnabled ?? false;
             <input type="password" class="form-control clay-input" id="password" name="password"
                    required autocomplete="current-password" placeholder="Your password">
         </div>
+
+        <p class="auth-clay__forgot">
+            <a href="/forgot-password">Forgot password?</a>
+        </p>
 
         <div class="form-check clay-check">
             <input class="form-check-input" type="checkbox" id="remember" name="remember" value="1">

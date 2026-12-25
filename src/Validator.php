@@ -51,6 +51,26 @@ final class Validator
         return $this;
     }
 
+    public function email(string $field, string $label = 'Email'): self
+    {
+        $value = trim((string) ($this->data[$field] ?? ''));
+        if ($value === '') {
+            return $this;
+        }
+
+        if (strlen($value) > 255) {
+            $this->addError($field, "{$label} must be at most 255 characters.");
+
+            return $this;
+        }
+
+        if (filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
+            $this->addError($field, "{$label} must be a valid email address.");
+        }
+
+        return $this;
+    }
+
     public function same(string $field, string $otherField, string $message): self
     {
         $value = (string) ($this->data[$field] ?? '');

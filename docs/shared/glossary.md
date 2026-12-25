@@ -26,12 +26,12 @@
 |---|---|
 | **Note** | Owner-scoped record with title (1–120 chars), body (1–10000 chars), optional single attachment. |
 | **Owner-scoped** | Every note/attachment query filters by the logged-in user; foreign resources return 404. |
-| **Remember-me** | `selector:validator` cookie (30-day expiry); validator stored hashed, rotated on use, revoked on logout. |
+| **Remember-me** | `selector:validator` cookie (30-day expiry); validator stored hashed, rotated on use, revoked on logout or password reset. |
 | **CSRF token** | Per-session token on every state-changing request (`_csrf` form field; `X-CSRF-Token` API header). |
 | **Flash** | One-request session message rendered by the shared `flash` partial. |
 | **Partial** | Layout-less template fragment rendered via `\App\View::partial()`; contracts in `docs/_config/design-system.md` §7. |
 | **App shell** | `layout.php` mode when `authUser` is set: ink sidebar + mobile offcanvas. |
-| **Auth stage** | `layout_auth.php` mode for `/login` and `/register`: no nav, clay card over animated tinted-glass background. |
+| **Auth stage** | `layout_auth.php` mode for `/login`, `/register`, `/register/verify`, `/forgot-password`, and `/reset-password`: no nav, clay card over animated tinted-glass background. |
 | **Phase gate** | Legacy name for the stage gate: code → tests pass → manual verify → docs updated → next stage. |
 
 ## Auth & SSO terms
@@ -56,3 +56,15 @@
 | **Local session** | The app's own login state after authentication: `notes_session` cookie + server-side session, regenerated on login, protected by CSRF. |
 | **Account linking** | Connecting a Google identity (`google_sub`) to an existing local user by matching a Google-verified email; done only when `email_verified=true`. |
 | **Single Logout (SLO)** | Logging out of every connected application through the IdP; not implemented here (logout is app-local). |
+
+## Email / OTP terms
+
+| Term | Meaning |
+|---|---|
+| **OTP (one-time passcode)** | 6-digit numeric code generated with `random_int` for email verification or password reset; stored hashed with `password_hash` (never plaintext), 10-minute TTL, 60-second resend cooldown, max 5 attempts. |
+| **Pending registration** | Session-only `$_SESSION['pending_registration']`: username, normalized email, password hash, OTP hash/expiry/resend timestamp, attempts, and first-view flag; no `users` row exists until the OTP is verified; refresh on `/register/verify` clears it and restarts registration. |
+| **Email verification (`email_verified_at`)** | Timestamp set when a registration OTP is verified or when Google auto-creates/links a user; there is no account/profile email-change page. |
+| **Session version (`session_version`)** | Integer column on `users` stored in the session at login; password reset increments it, and `Auth::user()` rejects sessions with stale versions (invalidating all older app sessions). |
+| **Password reset OTP (`password_reset_otps`)** | One hashed reset-code row per eligible user (non-null `password_hash`) with expiry, attempts, and last-sent time; cooldown 60s, TTL 10 min, max 5 attempts; deleted on successful reset. |
+| **Generic forgot-password response** | `/forgot-password` always shows the same message/redirect whether or not the email exists or is eligible, preventing account enumeration; unknown/Google-only accounts receive no email. |
+| **PHPMailer / SMTP mailer** | Composer dependency `phpmailer/phpmailer` v7.5.0 behind the `App\Mail\Mailer` interface (`PhpMailerMailer`); configured only from `SMTP_*`/`MAIL_FROM_*` in local `.env`; tests use `FakeMailer` and never touch the network. |

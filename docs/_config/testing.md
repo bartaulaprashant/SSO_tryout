@@ -36,9 +36,11 @@
     temp failing test confirms exit code `1`.
 - **Test isolation:**
   - Test DB: `basic_php_app_test` (separate from dev DB `basic_php_app`).
-  - Each run resets tables with `TRUNCATE users, remember_tokens, notes
-    RESTART IDENTITY CASCADE`.
+  - Each run resets tables with `TRUNCATE users, remember_tokens, notes,
+    password_reset_otps RESTART IDENTITY CASCADE`.
   - Uploads in tests go to `storage/test-uploads/`, cleaned at start/end.
+  - Tests load `tests/helpers.php` (`FakeMailer` and verified-user fixtures) and
+    inject fake `HttpClient`/`Mailer` implementations so runs stay network-free.
 - **Test naming:** one focused test case per behavior; names describe the
   expected outcome, e.g. `remember token rotates on use`.
 
@@ -240,6 +242,48 @@
 - **Gate:** suite 143/143 green, lint clean, dev + test migrations idempotent,
   `docs/_config/design-system.md` §5.5 and docs updated.
 
+### Phase 13 — Email Verification, Welcome Email & Password Reset (OTP) (completed 2026-12-25)
+- **Automated tests:** new `tests/EmailTest.php`, `tests/RegistrationTest.php`,
+  `tests/PasswordResetTest.php`, plus shared `tests/helpers.php` (`FakeMailer`,
+  `createVerifiedTestUser`, `loginVerifiedTestUser`, `makeTestRegistration`).
+  - `EmailTest`: `Otp` 6-digit generation/hash/verify, `Validator::email()`,
+    escaped `EmailTemplates` subjects/HTML/text, and `PhpMailerMailer` config
+    errors without network calls.
+  - `RegistrationTest`: session-only pending state (hashed password/OTP, no
+    `users` row), validation/duplicate/email-failure cases, OTP TTL/attempt cap,
+    resend cooldown/new code/first-view reset, refresh clears pending and
+    restarts, verified user creation with `email_verified_at` + welcome email,
+    controller CSRF/redirect/flash behavior.
+  - `PasswordResetTest`: generic unknown/Google-only behavior with no mail,
+    eligible request/resend cooldown, validation/TTL/attempt cap, successful
+    reset updates hash/bumps `session_version`/deletes reset rows + remember
+    tokens, stale sessions and old passwords rejected, reused codes rejected,
+    controller CSRF/redirect behavior.
+  - Updated `AuthTest`, `AuthControllerTest`, `GoogleAuthTest`, `MigrateTest`,
+    `ApiTest`, `NoteControllerTest`, `NoteAttachmentTest`,
+    `DesignSystemTest`, and `tests/run.php` for login-by-username/email,
+    session versions, `email_verified_at`, new schema/table, and new auth pages.
+  - Result: **173 passed, 0 failed**, exit 0; `php -l` clean on 36 changed/new
+    PHP files.
+- **Manual validation:** dev + test migrations ran twice cleanly; dev DB wiped
+  (`TRUNCATE users, remember_tokens, notes, password_reset_otps RESTART IDENTITY
+  CASCADE`; all 4 tables retained, 0 rows). Initial verification used a local
+  SMTP catcher on `127.0.0.1:1025` with process-env SMTP overrides to capture
+  OTP/welcome mails (local `.env` unchanged at that point); the user then added
+  real SMTP credentials to local `.env` only and confirmed live end-to-end
+  delivery 2026-12-25 (secrets not documented). Before that, end-to-end curl
+  smoke passed **208/0** checks covering registration/OTP/welcome, refresh
+  restart, resend cooldown, login by username/email, logout, forgot/reset
+  password (generic response, wrong code 422, session/remember-token/reset-code
+  invalidation, old password rejected/new works), new auth pages clay/design/
+  assets, and notes/attachment/search/API/ownership regressions. Cleanup:
+  all 4 tables 0 rows, no smoke uploads, servers stopped; two pre-existing
+  orphaned dev uploads left untouched. Evidence recorded in
+  `docs/shared/progress.md` test log.
+- **Gate:** suite 173/173 green, curl smoke 208/208, live SMTP delivery
+  confirmed 2026-12-25, lint clean, dev + test migrations idempotent, docs
+  updated 2026-12-25.
+
 ## 4. Definition of Done (every phase)
 
 - [ ] Feature implemented with minimal, readable code.
@@ -260,16 +304,23 @@
 - [x] `php tests/run.php` exits 0, all tests pass.
 - [x] Home page loads at `/`; unknown route returns 404.
 - [x] `/api/health` returns 200 JSON.
-- [x] Register/login/logout and remember-me rotation work.
+- [x] Register (email OTP verification + welcome email)/login (username or
+  email)/logout and remember-me rotation work.
+- [x] Password reset via email OTP works for eligible accounts, stays generic
+  for unknown/ineligible emails, and invalidates sessions, remember tokens, and
+  reset codes; pending registration is session-only and refresh restarts it.
 - [x] CSRF rejection works for forms and API headers.
 - [x] Notes CRUD, search, pagination work and are owner-isolated.
 - [x] Attachment upload/download/delete works with owner checks.
 - [x] JSON API status codes and error shape verified via curl.
-- [x] No leftover test uploads or orphaned files.
+- [x] No leftover test uploads or manual test data from this feature; two
+  pre-existing orphaned dev-upload files were intentionally left untouched.
 - [x] Docs reflect final state.
 - [x] All UI pages follow `docs/_config/design-system.md` (tokens, shells, partials) and tests cover the design system.
-- [x] Login/register use claymorphism `layout_auth` with animated tinted-glass background and no navigation header.
+- [x] Login/register and email-verification/forgot/reset pages use claymorphism
+  `layout_auth` with animated tinted-glass background and no navigation header.
 - [x] Google SSO flow covered by fake-client tests + curl smoke; button hidden without config; live Google consent verified 2026-12-24 with real client credentials in local `.env`.
+- [x] Email OTP verification/welcome/password reset live SMTP delivery verified by the user 2026-12-25 with real credentials in local `.env` only.
 
 ## 6. Test Log Location
 

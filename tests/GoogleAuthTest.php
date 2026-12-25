@@ -253,6 +253,7 @@ test('google token exchange sends code, credentials, redirect URI, and PKCE veri
     assertNotNull($user);
     assertSame('gtest.user@gtest.example', $user['email']);
     assertNull($user['password_hash']);
+    assertNotNull($user['email_verified_at']);
     googleTestCleanup(Database::pdo());
 });
 
@@ -515,11 +516,12 @@ test('google callback controller logs in and redirects with flash or fails safel
 });
 
 test('google button renders on login and register only when configured', function (): void {
-    [$google, , $auth, , $pdo] = googleTestEnv();
+    [$google, , $auth, $users, $pdo] = googleTestEnv();
     $view = new View(BASE_PATH . '/templates');
     $csrf = new Csrf();
     $rememberMe = new RememberMe(new RememberTokenRepository($pdo));
-    $authController = new AuthController($view, $auth, $csrf, $rememberMe, $google);
+    $registration = makeTestRegistration(new FakeMailer(), $users);
+    $authController = new AuthController($view, $auth, $csrf, $rememberMe, $registration, $google);
 
     foreach (['showLogin', 'showRegister'] as $action) {
         $_SESSION = [];
@@ -557,8 +559,7 @@ test('google-only users cannot log in with a password and password auth still wo
     assertFalse($auth->attempt('passwordless', 'password123'), 'Google-only user has no password');
     assertFalse($auth->attempt('passwordless', ''));
 
-    $registration = $auth->register('gtest_pwuser', 'password123', 'password123');
-    assertTrue($registration['ok']);
+    createVerifiedTestUser('gtest_pwuser');
     assertTrue($auth->attempt('gtest_pwuser', 'password123'));
 
     googleTestCleanup($pdo);

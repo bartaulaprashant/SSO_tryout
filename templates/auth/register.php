@@ -45,6 +45,15 @@ $googleEnabled = $googleEnabled ?? false;
         </div>
 
         <div class="clay-field">
+            <label for="email" class="clay-label">Email</label>
+            <input type="email" class="form-control clay-input" id="email" name="email"
+                   value="<?= View::e($old['email'] ?? '') ?>"
+                   maxlength="255" required autocomplete="email"
+                   placeholder="you@example.com">
+            <div class="form-text clay-help">We will email a 6-digit code to verify it.</div>
+        </div>
+
+        <div class="clay-field">
             <label for="password" class="clay-label">Password</label>
             <input type="password" class="form-control clay-input" id="password" name="password"
                    minlength="8" required autocomplete="new-password" placeholder="At least 8 characters">

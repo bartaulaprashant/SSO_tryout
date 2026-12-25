@@ -9,10 +9,10 @@
 
 ## Current Status
 
-- **Phase:** Phases 0–12 complete — design system, clay auth, triangle motion, Google SSO
+- **Phase:** Phases 0–13 complete — design system, clay auth, triangle motion, Google SSO, email verification/welcome/password reset OTP
 - **ICM:** Active from project start (2026-12-22); every phase ran through the staged ICM loop in `docs/stages/`
-- **Status:** Suite green (143/143); Google SSO implemented via OAuth 2.0 Authorization Code + PKCE (`POST /auth/google`, `GET /auth/google/callback`), verified-email linking/auto-provision, buttons on login/register when configured; PHP 8.5 `curl_close()` deprecation hotfix applied; live Google sign-in verified 2026-12-24 (Google-linked user created in dev DB); auth/API protection model unchanged (`docs/_config/architecture.md` §5); all pages follow `docs/_config/design-system.md`
-- **Last updated:** 2026-12-24
+- **Status:** Suite green (173/173); email OTP verification/welcome email/password reset implemented 2026-12-25 (Composer `phpmailer/phpmailer` v7.5.0, session-only pending registration, hashed OTPs, `password_reset_otps`, `session_version` session invalidation; manual curl smoke 208/0 using a local SMTP catcher; live SMTP delivery with real credentials in local `.env` confirmed working end-to-end 2026-12-25); Google SSO live sign-in verified 2026-12-24; dev DB wiped 2026-12-25 then live verification created 1 verified test account (tables kept; two pre-existing orphan uploads left); auth/API protection model unchanged (`docs/_config/architecture.md` §5); all pages follow `docs/_config/design-system.md`; feature hardening deferred to a future session starting at `01_plan`
+- **Last updated:** 2026-12-25
 
 ## Phase Tracker
 
@@ -31,6 +31,7 @@
 | 10    | Claymorphism auth pages + animated glass bg     | Done        | 126/126 | Done   | Done |
 | 11    | Auth background neutral triangle shapes         | Done        | 127/127 | Done   | Done |
 | 12    | Google SSO (OAuth 2.0 / OIDC)                   | Done        | 143/143 | Done (live verified 2026-12-24) | Done |
+| 13    | Email OTP verification, welcome email & password reset | Done | 173/173 | Done (208/0 curl smoke; live SMTP verified 2026-12-25) | Done |
 
 ## Phase 0 Tasks
 
@@ -250,6 +251,18 @@
 - [x] Docs updated: requirements FR-16/schema, architecture routes/layout, design-system §5.5, conventions OAuth rules, environment curl, testing Phase 12, decisions log
 - [x] Live Google consent walkthrough (2026-12-24): user completed Google sign-in after hotfix; callback succeeded and two Google-linked users exist in dev DB; credentials live only in local `.env`
 
+## Phase 13 Tasks
+
+- [x] Plan approved (2026-12-25): registration email + 6-digit OTP (session-only pending, no user row until verified), welcome email, password reset via OTP; Composer + PHPMailer; dev DB fresh-start wipe
+- [x] Installed `phpmailer/phpmailer` v7.5.0 via Composer (`composer.json`/`composer.lock`; `vendor/` gitignored); `bootstrap.php` requires autoload; `.env.example` documents `SMTP_*`/`MAIL_FROM_*` keys
+- [x] Schema: `users.email_verified_at`, `users.session_version` (default 1, Google backfill), `password_reset_otps`; migrated dev + test DBs twice each cleanly
+- [x] Implemented `Otp`, `Registration`, `PasswordReset`, `Mail/*`, `PasswordResetRepository`, `RegistrationController`, `PasswordResetController`; wired routes `/register/verify`, `/register/verify/resend`, `/forgot-password`, `/reset-password`; updated `Auth`/`UserRepository` for username-or-email login, `session_version`, `email_verified_at`
+- [x] UI: email field on register; "Username or email" + Forgot link on login; new clay `layout_auth` pages `verify-email`, `forgot-password`, `reset-password`; CSS `.clay-input--otp`, `.auth-clay__forgot`, `.auth-clay__resend`
+- [x] Tests: new `EmailTest`, `RegistrationTest`, `PasswordResetTest`, `tests/helpers.php` (`FakeMailer` + verified-user fixtures); updated auth/note/API/design/Google/migrate tests + runner; suite 173/173, lint clean on 36 changed/new PHP files
+- [x] Verification: dev DB wiped (4 tables kept, 0 rows); local SMTP catcher + process-env overrides captured OTP/welcome mails; curl smoke 208/0 (registration/OTP/welcome, refresh restart, resend cooldown, username/email login, logout, forgot/reset invalidation, new auth design/assets, notes/API regressions); cleanup 0 rows/no smoke uploads/servers stopped; two pre-existing orphan uploads untouched
+- [x] Docs updated: `requirements.md` (FR-17/FR-18, schema, acceptance), `architecture.md`, `conventions.md`, `design-system.md` §5.5, `environment.md`, `testing.md` Phase 13, `decisions.md`, `docs/shared/glossary.md`, `AGENTS.md`, `CONTEXT.md`, this file
+- [x] Live SMTP: user configured real SMTP credentials in local `.env` only and confirmed the feature works end-to-end 2026-12-25; docs updated to record live delivery and the 1 verified dev test account left in place; feature hardening deferred to a future session starting at `01_plan`
+
 ## Environment Blocker
 
 Resolved 2026-12-22: `pdo_pgsql` and `pgsql` now loaded in PHP 8.5.4.
@@ -258,6 +271,17 @@ live in local `.env` only. Resolved 2026-12-24: `php8.5-curl` installed
 (`curl` loaded); Google Cloud OAuth Web client created and real keys placed
 only in local `.env`; live Google consent verified 2026-12-24 (restart the
 PHP server after installing extensions).
+
+2026-12-25: Composer dependencies installed into local `vendor/`
+(`phpmailer/phpmailer` v7.5.0; Composer CLI is not installed globally, so a
+local Composer phar was used; `composer install` is required on fresh
+checkout). SMTP keys are documented in `.env.example`; real SMTP credentials
+were added to local `.env` only and live delivery was verified 2026-12-25
+(initial smoke had used a local SMTP catcher via process-env overrides). Dev DB
+wiped 2026-12-25 (`users`, `remember_tokens`, `notes`, `password_reset_otps`
+truncated; all 4 tables kept) and live verification created 1 verified dev
+account (0 notes/remember tokens/reset rows), left in place; two pre-existing
+orphaned `storage/uploads/` files were left untouched.
 
 ## Test Log
 
@@ -348,14 +372,40 @@ PHP server after installing extensions).
 | 2026-12-24 | 12    | `php -l` + `php tests/run.php` after hotfix | Pass | 143 passed, 0 failed, exit 0 (new CurlHttpClient regression test) |
 | 2026-12-24 | 12    | CLI `CurlHttpClient` GET `http://localhost:8000/api/health` | Pass | 200 `{"status":"ok"}` |
 | 2026-12-24 | 12    | live Google consent retry after hotfix | Pass | User confirmed working; Google-linked user(s) created in dev DB; callback logs show success |
+| 2026-12-25 | 13    | plan approval | Pass | Scope approved: Composer PHPMailer, session-only pending, dev fresh start |
+| 2026-12-25 | 13    | `php -l` 36 changed/new PHP files | Pass | Clean |
+| 2026-12-25 | 13    | `php bin/migrate.php` + `test`, each ×2 | Pass | Idempotent on dev + test DBs; 4 tables incl. `password_reset_otps` |
+| 2026-12-25 | 13    | `php tests/run.php` | Pass | 173 passed, 0 failed, exit 0 (30 new tests) |
+| 2026-12-25 | 13    | dev DB wipe `TRUNCATE users, remember_tokens, notes, password_reset_otps RESTART IDENTITY CASCADE` | Pass | 0 rows; all 4 tables kept; two pre-existing orphan uploads untouched |
+| 2026-12-25 | 13    | curl smoke: registration/OTP/welcome | Pass | 208/0 suite total; invalid email 422, CSRF 403, no user row before verify, refresh 302 `/register` restart, wrong OTP 422, resend cooldown 422 then new code, valid OTP creates verified user + welcome mail |
+| 2026-12-25 | 13    | curl smoke: login/logout/Google button | Pass | Username + uppercase email login 302 `/notes`; logout 302 `/login`; Google button shown when configured; `GoogleAuthTest` green |
+| 2026-12-25 | 13    | curl smoke: forgot/reset password | Pass | Unknown/ineligible generic + no mail; known OTP mail; wrong code 422; valid reset 302 `/login`; old password fails/new works; reused code rejected; `session_version` bumped; remember tokens/reset rows deleted; old session + remember cookie invalid |
+| 2026-12-25 | 13    | curl smoke: auth design/assets/regression/cleanup | Pass | Verify/forgot/reset 200 `layout_auth` clay card/3 strings/12 shapes/CSRF/no nav; CSS + SVGs 200; notes CRUD/search/attachment + API 401/403/404/201/200/204 shapes; cleanup 0 rows, no smoke uploads, servers stopped |
+| 2026-12-25 | 13    | live SMTP end-to-end (user verification) | Pass | Real SMTP credentials added to local `.env` only; user confirmed feature works end-to-end; 1 verified dev account left in place; secrets not documented |
 
 ## Next Steps
 
-Phases 0–12 are complete. Every new task — feature, improvement, fix, or
+Phases 0–13 are complete. Every new task — feature, improvement, fix, or
 handoff — starts at `AGENTS.md` → `CONTEXT.md` and follows the full ICM stage
 loop: `docs/stages/01_plan` → `02_build` → `03_test` → `04_verify` →
 `05_document`.
 
+- **Email OTP / password reset (verified 2026-12-25):** suite 173/173, manual
+  curl smoke 208/0 with a local SMTP catcher, and live SMTP delivery with real
+  credentials in local `.env` confirmed working end-to-end by the user. Real
+  credentials live only in local `.env` (`.env.example` keeps placeholders and
+  secrets are never documented). Fresh checkout requires `composer install`
+  (`phpmailer/phpmailer` v7.5.0; `vendor/` gitignored). Pending registration is
+  session-only; refresh on `/register/verify` clears pending and restarts;
+  password reset is eligible only for accounts with a non-null `password_hash`,
+  stays generic for unknown emails, and invalidates all app sessions, remember
+  tokens, and reset codes. Dev DB was wiped 2026-12-25 (4 tables kept) and live
+  verification created 1 verified dev account left in place (0 notes/remember
+  tokens/reset rows); two pre-existing orphan `storage/uploads/` files left
+  untouched. Canonical facts: `docs/_config/requirements.md` FR-17/FR-18 + §6,
+  `architecture.md` §5, `design-system.md` §5.5, `testing.md` Phase 13,
+  `docs/shared/glossary.md`. Hardening is intentionally deferred to a future
+  session starting at `01_plan`.
 - **Google SSO (verified 2026-12-24):** live consent works with real Google
   Cloud Web client keys in local `.env` (redirect URI
   `http://localhost:8000/auth/google/callback`). For any deployment, update

@@ -1,3 +1,4 @@
 .env
+/vendor/
 storage/uploads/*
 storage/test-uploads/

@@ -28,11 +28,7 @@ function testApiSetup(): array
 
 function apiLogin(Auth $auth, string $username): int
 {
-    $result = $auth->register($username, 'password123', 'password123');
-    assertTrue($result['ok'], 'register failed: ' . json_encode($result['errors']));
-    assertTrue($auth->attempt($username, 'password123'));
-
-    return (int) $result['user_id'];
+    return loginVerifiedTestUser($auth, $username);
 }
 
 function apiJsonRequest(string $method, string $path, ?array $data = null, ?string $csrfToken = null): Request

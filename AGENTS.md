@@ -1,9 +1,10 @@
 # AGENTS.md — Basic PHP Application (L0 · Identity)
 
 Where am I: the **Basic PHP Application** workspace — a multi-user Notes app
-with authentication (username/password, remember-me, Google SSO; plain PHP
-8.5, PostgreSQL via PDO, zero Composer dependencies). An AI coding agent works
-here with a human reviewing every stage. Start every task from this file.
+with authentication (username/email + password, email OTP verification + welcome
+email, remember-me, password reset via email OTP, Google SSO; plain PHP 8.5,
+PostgreSQL via PDO, Composer only for PHPMailer). An AI coding agent works here
+with a human reviewing every stage. Start every task from this file.
 
 This workspace uses **Interpretable Context Methodology (ICM)**: folders are
 the agent architecture. Read down the layers and stop when you have what you
@@ -23,7 +24,8 @@ The ICM workspace lives under `docs/`: `AGENTS.md` and `CONTEXT.md` stay at
 the project root; L2–L4 live under `docs/`. App code stays in normal
 application folders — `public/` (web root), `src/` (classes), `templates/`
 (views), `database/` (schema), `bin/` (CLI), `tests/` (suite), `storage/`
-(private uploads). Stages reference the code; they do not contain it.
+(private uploads), `vendor/` (Composer dependencies, gitignored). Stages
+reference the code; they do not contain it.
 
 ## Operating rules
 

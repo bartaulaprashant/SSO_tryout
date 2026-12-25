@@ -50,5 +50,6 @@ from `docs/shared/progress.md`.
 ## App code map
 
 `public/` web root · `src/` PHP classes · `templates/` views · `database/`
-schema · `bin/` CLI · `tests/` suite · `storage/` private uploads · `.env`
-local secrets (never read into docs or commit).
+schema · `bin/` CLI · `tests/` suite · `storage/` private uploads · `vendor/`
+Composer dependencies (gitignored; `composer install` — PHPMailer only) ·
+`.env` local secrets (never read into docs or commit).

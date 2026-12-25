@@ -28,9 +28,11 @@ recorded in `docs/shared/progress.md`. If a test fails, fix it before moving on.
 - `declare(strict_types=1);` in every PHP file.
 - Namespace `App\` mapped to `src/` via a tiny `spl_autoload_register`.
 - Small single-purpose classes: Router, Request, Response, Database, Auth,
-  RememberMe, Csrf, Validator, Upload, View; controllers thin; repositories
-  own SQL (prepared statements only).
-- No external dependencies; PHP standard library only.
+  RememberMe, Csrf, Validator, Upload, View, Otp, Registration, PasswordReset;
+  controllers thin; repositories own SQL (prepared statements only).
+- No framework; PHP standard library only except Composer-managed
+  `phpmailer/phpmailer` for SMTP email (`vendor/` gitignored; require
+  `vendor/autoload.php` in `bootstrap.php`; tests inject a fake `Mailer`).
 - No comments unless they explain non-obvious intent.
 - Escape all output in templates with `\App\View::e()` (wraps
   `htmlspecialchars`).
@@ -47,9 +49,21 @@ recorded in `docs/shared/progress.md`. If a test fails, fix it before moving on.
 ## 3. Security baseline (hard rules)
 
 - Passwords stored with `password_hash`; never plaintext.
+- Email OTPs: 6-digit numeric from `random_int`, stored hashed with
+  `password_hash` (never plaintext), 10-minute TTL, 60-second resend cooldown,
+  max 5 attempts. Pending registration lives in the session only (`password_hash`
+  + OTP hash; no `users` row until verified); refresh restarts registration.
+- Password reset: eligible only for accounts with non-null `password_hash`;
+  forgot-password response is generic (no account enumeration); success bumps
+  `users.session_version`, revokes all remember tokens and reset OTP rows, and
+  logs out the current session; `Auth::user()` rejects stale session versions.
+- Email transport: PHPMailer via SMTP configured from `SMTP_*`/`MAIL_FROM_*` in
+  local `.env` only; never log OTP codes, plaintext secrets, or SMTP credentials.
 - CSRF token required on every state-changing request (form `_csrf`; API
-  header `X-CSRF-Token`).
-- Session ID regenerated on login; logout destroys session and remember token.
+  header `X-CSRF-Token`), including all registration-verification and
+  password-reset POST routes.
+- Session ID regenerated on login; logout destroys session and revokes remember
+  tokens.
 - Remember-me cookie `selector:validator`, validator stored as sha256 hash,
   30-day expiry, rotated on each use.
 - Google SSO: Authorization Code flow with `state` + `nonce` + PKCE `S256`;

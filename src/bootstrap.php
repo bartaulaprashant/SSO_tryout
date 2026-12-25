@@ -10,6 +10,12 @@ if (!defined('BASE_PATH')) {
 
 require_once BASE_PATH . '/src/Config.php';
 
+$composerAutoload = BASE_PATH . '/vendor/autoload.php';
+if (!is_file($composerAutoload)) {
+    throw new RuntimeException('Composer dependencies are not installed. Run composer install.');
+}
+require_once $composerAutoload;
+
 Config::load(BASE_PATH . '/.env');
 
 if (Config::get('APP_ENV', 'development') === 'test') {

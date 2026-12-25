@@ -9,6 +9,7 @@ use App\Csrf;
 use App\Flash;
 use App\GoogleAuth;
 use App\HttpException;
+use App\Registration;
 use App\RememberMe;
 use App\Request;
 use App\Response;
@@ -21,6 +22,7 @@ final class AuthController
         private readonly Auth $auth,
         private readonly Csrf $csrf,
         private readonly RememberMe $rememberMe,
+        private readonly Registration $registration,
         private readonly ?GoogleAuth $googleAuth = null
     ) {
     }
@@ -32,11 +34,13 @@ final class AuthController
             return (new Response())->redirect('/notes');
         }
 
+        $this->registration->clear();
+
         return (new Response())->html($this->view->render('auth/register', [
             'title' => 'Register',
             'csrfToken' => $this->csrf->token(),
             'errors' => [],
-            'old' => [],
+            'old' => ['username' => '', 'email' => ''],
             'googleEnabled' => $this->googleAuth?->isConfigured() ?? false,
             'authUser' => null,
             'flash' => Flash::pull(),
@@ -49,26 +53,27 @@ final class AuthController
         $this->requireCsrf($request);
 
         $username = (string) $request->input('username', '');
+        $email = (string) $request->input('email', '');
         $password = (string) $request->input('password', '');
         $confirmation = (string) $request->input('password_confirmation', '');
 
-        $result = $this->auth->register($username, $password, $confirmation);
+        $result = $this->registration->start($username, $email, $password, $confirmation);
 
         if (!$result['ok']) {
             return (new Response())->html($this->view->render('auth/register', [
                 'title' => 'Register',
                 'csrfToken' => $this->csrf->token(),
                 'errors' => $result['errors'],
-                'old' => ['username' => $username],
+                'old' => ['username' => trim($username), 'email' => strtolower(trim($email))],
                 'googleEnabled' => $this->googleAuth?->isConfigured() ?? false,
                 'authUser' => null,
                 'flash' => [],
             ], 'layout_auth'), 422);
         }
 
-        Flash::add('success', 'Registration successful. Please log in.');
+        Flash::add('success', 'We sent a 6-digit verification code to your email.');
 
-        return (new Response())->redirect('/login');
+        return (new Response())->redirect('/register/verify');
     }
 
     /** @param array<string, string> $params */

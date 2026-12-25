@@ -124,7 +124,9 @@ foreach (array_slice($argv, 1) as $arg) {
 }
 
 Migrator::run(Database::pdo(), BASE_PATH . '/database/schema.sql');
-Database::pdo()->exec('TRUNCATE users, remember_tokens, notes RESTART IDENTITY CASCADE');
+Database::pdo()->exec('TRUNCATE users, remember_tokens, notes, password_reset_otps RESTART IDENTITY CASCADE');
+
+require __DIR__ . '/helpers.php';
 
 $testUploads = BASE_PATH . '/' . Config::get('UPLOAD_DIR', 'storage/test-uploads');
 if (is_dir($testUploads)) {

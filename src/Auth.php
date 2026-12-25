@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App;
 
 use App\Repositories\UserRepository;
-use PDOException;
 
 final class Auth
 {
@@ -13,54 +12,9 @@ final class Auth
     {
     }
 
-    /**
-     * @return array{ok: bool, errors: array<string, array<int, string>>, user_id: int|null}
-     */
-    public function register(string $username, string $password, string $passwordConfirmation): array
+    public function attempt(string $identifier, string $password): bool
     {
-        $validator = new Validator([
-            'username' => $username,
-            'password' => $password,
-            'password_confirmation' => $passwordConfirmation,
-        ]);
-
-        $validator
-            ->required('username', 'Username')
-            ->length('username', 3, 30, 'Username')
-            ->pattern('username', '/^[A-Za-z0-9_]+$/', 'Username may contain only letters, numbers, and underscores.')
-            ->required('password', 'Password')
-            ->length('password', 8, 200, 'Password')
-            ->same('password_confirmation', 'password', 'Passwords do not match.');
-
-        $errors = $validator->errors();
-
-        if ($errors === [] && $this->users->findByUsername($username) !== null) {
-            $errors['username'][] = 'Username is already taken.';
-        }
-
-        if ($errors !== []) {
-            return ['ok' => false, 'errors' => $errors, 'user_id' => null];
-        }
-
-        try {
-            $id = $this->users->create($username, password_hash($password, PASSWORD_DEFAULT));
-        } catch (PDOException $e) {
-            if ((string) $e->getCode() === '23505') {
-                return [
-                    'ok' => false,
-                    'errors' => ['username' => ['Username is already taken.']],
-                    'user_id' => null,
-                ];
-            }
-            throw $e;
-        }
-
-        return ['ok' => true, 'errors' => [], 'user_id' => $id];
-    }
-
-    public function attempt(string $username, string $password): bool
-    {
-        $user = $this->users->findByUsername($username);
+        $user = $this->users->findByLogin($identifier);
         if ($user === null) {
             return false;
         }
@@ -96,12 +50,13 @@ final class Auth
 
         $_SESSION ??= [];
         $_SESSION['user_id'] = (int) $user['id'];
+        $_SESSION['session_version'] = (int) ($user['session_version'] ?? 1);
     }
 
     public function logout(): void
     {
         $_SESSION ??= [];
-        unset($_SESSION['user_id']);
+        unset($_SESSION['user_id'], $_SESSION['session_version']);
         $_SESSION = [];
 
         if (session_status() === PHP_SESSION_ACTIVE) {
@@ -130,6 +85,19 @@ final class Auth
             return null;
         }
 
-        return $this->users->findById($id);
+        $user = $this->users->findById($id);
+        if ($user === null) {
+            return null;
+        }
+
+        $currentVersion = (int) ($user['session_version'] ?? 1);
+        $sessionVersion = (int) ($_SESSION['session_version'] ?? 1);
+        if ($currentVersion !== $sessionVersion) {
+            unset($_SESSION['user_id'], $_SESSION['session_version']);
+
+            return null;
+        }
+
+        return $user;
     }
 }

@@ -141,10 +141,12 @@ canvas/text, links = maroon.
   desktop, offcanvas sidebar on mobile; main content centered with
   `max-width: 960px`.
 
-Auth pages (`/login`, `/register`) are the exception: `AuthController` renders
-them with `layout_auth` (`templates/layout_auth.php`), which has **no
-navigation header, sidebar, or footer** — only the animated tinted-glass stage,
-flash partial, and centered clay card (see §5.5).
+Auth pages (`/login`, `/register`, `/register/verify`, `/forgot-password`,
+`/reset-password`) are the exception: `AuthController`,
+`RegistrationController`, and `PasswordResetController` render them with
+`layout_auth` (`templates/layout_auth.php`), which has **no navigation header,
+sidebar, or footer** — only the animated tinted-glass stage, flash partial, and
+centered clay card (see §5.5).
 
 Every controller page must pass `title`, `authUser`, `csrfToken`, and `flash`
 (usually `Flash::pull()`) so shells and the flash partial work. Auth renders
@@ -178,7 +180,7 @@ also pass `errors` and `old` as needed.
 |---|---|
 | Notes list (`/notes`) | Full app content width; stacked note cards; search bar above |
 | Note view / create / edit | Centered `col-lg-8 mx-auto`; page header + `.surface-card` |
-| Auth (`/login`, `/register`) | `layout_auth` only (no nav/footer): centered `.auth-clay-card` on animated tinted-glass `.auth-page` stage |
+| Auth (`/login`, `/register`, `/register/verify`, `/forgot-password`, `/reset-password`) | `layout_auth` only (no nav/footer): centered `.auth-clay-card` on animated tinted-glass `.auth-page` stage |
 | Home | Public shell; `.hero` split/stacked editorial panel + feature grid |
 | Errors | Centered compact `.error-state` section; status code as display serif |
 
@@ -253,12 +255,14 @@ Authenticated pages start with `partials/page-header.php`:
 
 ### 5.5 Auth pages — Claymorphism + animated tinted glass
 
-Login and register are a deliberate style exception to the crisp flat system;
-they must never include the navigation header, sidebar, or footer.
+Login, register, email verification, forgot-password, and reset-password are a
+deliberate style exception to the crisp flat system; they must never include
+the navigation header, sidebar, or footer.
 
 - **Layout:** `templates/layout_auth.php` renders the full-screen `.auth-page`
-  stage. `AuthController` must pass `layout_auth` for both GET and validation
-  error responses on `/login` and `/register`.
+  stage. `AuthController`, `RegistrationController`, and
+  `PasswordResetController` must pass `layout_auth` for both GET and validation
+  error responses on their auth pages.
 - **Background animation:** `.auth-anim` holds exactly three `.auth-string`
   elements, each rendering **one** full-width wavy string SVG
   (`public/img/auth-strings-a.svg`, `-b.svg`, `-c.svg`; each SVG is a single
@@ -334,10 +338,28 @@ they must never include the navigation header, sidebar, or footer.
   `partials/flash.php`; `.auth-clay-card .app-alert` and stage flash alerts are
   softened to match clay shadows.
 - Login includes "Remember me for 30 days" checkbox and keeps
-  `name="remember"` (test dependency). Register keeps username helper text
-  "3–30 characters: letters, numbers, underscores.", password min 8, and
-  confirmation field. Bottom switch link ("Already have an account? Log in" /
-  "Need an account? Register") uses `.auth-clay__switch`.
+  `name="remember"` (test dependency); the "Forgot password?" link sits in
+  `.auth-clay__forgot` below the password field. Register keeps username helper
+  text "3–30 characters: letters, numbers, underscores.", password min 8, and
+  confirmation field plus the required email field (`name="email"`). Bottom
+  switch link ("Already have an account? Log in" / "Need an account? Register")
+  uses `.auth-clay__switch`.
+- **Verification & reset pages:** `/register/verify`, `/forgot-password`, and
+  `/reset-password` reuse `.auth-clay-card`, `.clay-icon`, `.clay-field`,
+  `.clay-input`, `.clay-btn`, `partials/form-errors`, and `.auth-clay__switch`;
+  all forms are CSRF-protected and have no navigation. The verify page shows
+  the pending email, a 6-digit OTP input styled with `.clay-input--otp`
+  (centered 1.25rem/600 weight with 0.5em letter spacing), a secondary resend
+  POST form with `.auth-clay__resend` spacing (using `.clay-btn--google`
+  secondary clay style), and a "Start registration over" link. Forgot-password
+  has an email field and "Send reset code" button. Reset-password has email,
+  OTP (`.clay-input--otp`), new password, and confirmation fields with links to
+  request another code / back to login.
+- **Auth clay helpers added Phase 13:** `.clay-input--otp` (OTP input
+  typography/spacing), `.auth-clay__forgot` (right-aligned small link block
+  under the login password field; `maroon-200` link, cream hover), and
+  `.auth-clay__resend` (top margin for the resend POST form). Do not introduce
+  other auth-only color/shape exceptions.
 - **Reduced motion:** `prefers-reduced-motion: reduce` shortens all other
   animations/transitions, but the auth string flow (slowed to 18s, delays
   `-6s` / `-12s`) and neutral triangle loops (`--auth-shape-slowdown: 1.5`)
@@ -499,8 +521,9 @@ Action descriptor for `page-header`:
 - Don't introduce gradients, glassmorphism, heavy shadows, or pill-shaped
   buttons on standard app pages (auth pages are the documented claymorphism
   exception in §5.5).
-- Don't add a navigation header, sidebar, or footer to `/login` or `/register`;
-  keep them on `layout_auth`.
+- Don't add a navigation header, sidebar, or footer to `/login`, `/register`,
+  `/register/verify`, `/forgot-password`, or `/reset-password`; keep them on
+  `layout_auth`.
 - Don't hardcode new colors, fonts, or spacing outside tokens/utilities.
 - Don't add a second sidebar/nav pattern or duplicate flash/error markup.
 - Don't add dark mode or a new icon/font library without a new Q&A decision and

@@ -63,11 +63,7 @@ function attachmentRequest(string $path, array $data, array $files = []): Reques
 
 function attachmentLogin(Auth $auth, string $username): int
 {
-    $result = $auth->register($username, 'password123', 'password123');
-    assertTrue($result['ok'], 'register failed: ' . json_encode($result['errors']));
-    assertTrue($auth->attempt($username, 'password123'));
-
-    return (int) $result['user_id'];
+    return loginVerifiedTestUser($auth, $username);
 }
 
 test('owner can create note with attachment stored outside public', function (): void {

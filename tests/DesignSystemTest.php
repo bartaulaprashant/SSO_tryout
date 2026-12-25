@@ -28,11 +28,7 @@ function designTestController(): array
 
 function designTestLogin(Auth $auth, string $username): int
 {
-    $result = $auth->register($username, 'password123', 'password123');
-    assertTrue($result['ok'], 'register failed: ' . json_encode($result['errors']));
-    assertTrue($auth->attempt($username, 'password123'));
-
-    return (int) $result['user_id'];
+    return loginVerifiedTestUser($auth, $username);
 }
 
 test('shared partials render escaped fragments without layout', function (): void {
@@ -191,6 +187,8 @@ test('auth pages use claymorphism layout without navigation header', function ()
     assertContains('name="_csrf" value="login-tok"', $login);
     assertContains('name="remember"', $login);
     assertContains('bi-box-arrow-in-right', $login);
+    assertContains('Username or email', $login);
+    assertContains('href="/forgot-password"', $login);
     assertFalse(str_contains($login, 'public-nav'), 'auth page must not render public navbar');
     assertFalse(str_contains($login, 'app-sidebar'), 'auth page must not render sidebar');
     assertFalse(str_contains($login, '<nav'), 'auth page must not render navigation markup');
@@ -200,7 +198,7 @@ test('auth pages use claymorphism layout without navigation header', function ()
         'title' => 'Register',
         'csrfToken' => 'register-tok',
         'errors' => ['username' => ['Username is already taken.']],
-        'old' => ['username' => '<bob>'],
+        'old' => ['username' => '<bob>', 'email' => '<bob@example.test>'],
         'authUser' => null,
         'flash' => ['success' => ['Welcome']],
     ], 'layout_auth');
@@ -208,10 +206,64 @@ test('auth pages use claymorphism layout without navigation header', function ()
     assertContains('class="auth-clay-card"', $register);
     assertContains('name="_csrf" value="register-tok"', $register);
     assertContains('value="&lt;bob&gt;"', $register);
+    assertContains('name="email"', $register);
+    assertContains('value="&lt;bob@example.test&gt;"', $register);
     assertContains('Username is already taken.', $register);
     assertContains('app-alert--success', $register);
     assertFalse(str_contains($register, 'public-nav'));
     assertFalse(str_contains($register, '<nav'), 'register page must not render navigation markup');
+});
+
+test('new auth flow pages use clay layout, csrf, partials, and no navigation', function (): void {
+    $view = new View(BASE_PATH . '/templates');
+    $pages = [
+        'auth/verify-email' => ['email' => 'ver@example.test'],
+        'auth/forgot-password' => [],
+        'auth/reset-password' => ['old' => ['email' => 'res@example.test']],
+    ];
+
+    foreach ($pages as $template => $extra) {
+        $html = $view->render($template, array_merge([
+            'title' => 'Auth flow',
+            'csrfToken' => 'tok-' . $template,
+            'errors' => ['code' => ['Incorrect <code>']],
+            'old' => [],
+            'authUser' => null,
+            'flash' => ['success' => ['Saved']],
+        ], $extra), 'layout_auth');
+
+        assertContains('class="auth-clay-card"', $html, $template);
+        assertContains('name="_csrf" value="tok-' . $template . '"', $html, $template);
+        assertContains('form-control clay-input', $html, $template);
+        assertContains('clay-btn', $html, $template);
+        assertContains('Incorrect &lt;code&gt;', $html, $template);
+        assertFalse(str_contains($html, 'Incorrect <code>'), $template . ' must escape errors');
+        assertContains('app-alert--success', $html, $template);
+        assertFalse(str_contains($html, 'public-nav'), $template . ' must not render navbar');
+        assertFalse(str_contains($html, 'app-sidebar'), $template . ' must not render sidebar');
+        assertFalse(str_contains($html, '<nav'), $template . ' must not render navigation');
+        assertFalse(str_contains($html, 'app-footer'), $template . ' must not render footer');
+        assertContains('class="auth-string auth-string--a"', $html, $template);
+        assertContains('class="auth-string auth-string--b"', $html, $template);
+        assertContains('class="auth-string auth-string--c"', $html, $template);
+        assertTrue(substr_count($html, 'class="auth-shape ') === 12, $template . ' must render 12 shapes');
+    }
+
+    $verify = $view->render('auth/verify-email', [
+        'title' => 'Verify email',
+        'csrfToken' => 't',
+        'errors' => [],
+        'old' => [],
+        'email' => '<ver@example.test>',
+        'authUser' => null,
+        'flash' => [],
+    ], 'layout_auth');
+    assertContains('&lt;ver@example.test&gt;', $verify);
+    assertFalse(str_contains($verify, '<ver@example.test>'));
+    assertContains('name="code"', $verify);
+    assertContains('action="/register/verify"', $verify);
+    assertContains('action="/register/verify/resend"', $verify);
+    assertContains('href="/register"', $verify);
 });
 
 test('auth pages render animated neutral triangle shapes above glass and below the form', function (): void {
@@ -366,6 +418,9 @@ test('auth claymorphism styles and animated string assets exist', function (): v
     assertContains('.clay-btn', $css);
     assertContains('backdrop-filter', $css);
     assertContains('--clay-radius-xl', $css);
+    assertContains('.clay-input--otp', $css);
+    assertContains('.auth-clay__forgot', $css);
+    assertContains('.auth-clay__resend', $css);
     assertContains('prefers-reduced-motion', $css);
     assertContains('linear-gradient(145deg, #121216, #1d1d23)', $css);
     foreach (['a', 'b', 'c'] as $suffix) {
