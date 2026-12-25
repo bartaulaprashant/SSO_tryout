@@ -271,7 +271,7 @@ test('verify page redirects to register without pending state or on refresh', fu
     assertContains('name="_csrf"', $body);
     assertContains('action="/register/verify"', $body);
     assertContains('action="/register/verify/resend"', $body);
-    assertContains('class="auth-clay-card"', $body);
+    assertContains('class="auth-panel"', $body);
     assertFalse(str_contains($body, 'public-nav'));
     assertSame(true, $_SESSION['pending_registration']['shown']);
 

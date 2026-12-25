@@ -664,9 +664,9 @@ test('google button renders on login and register only when configured', functio
         $html = $authController->$action(new Request('GET', '/login'))->getBody();
         assertContains('/auth/google', $html, $action . ' should show Google form');
         assertContains('Continue with Google', $html);
-        assertContains('clay-btn--google', $html);
+        assertContains('auth-btn--google', $html);
         assertContains('name="_csrf"', $html);
-        assertContains('auth-clay__divider', $html);
+        assertContains('auth-divider', $html);
         assertFalse(str_contains($html, 'class="public-nav"'), 'auth pages must keep layout_auth without navbar');
     }
 

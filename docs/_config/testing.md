@@ -306,6 +306,26 @@
 - **Gate:** suite 178/178 green, manual 20/20 checks, lint clean, docs updated
   2026-12-25.
 
+### Phase 15 — Meridian banking auth UI redesign (completed 2026-12-25)
+
+- **Automated tests:** `DesignSystemTest` retains the shared partial, shell,
+  and authenticated note-page checks and covers the new auth split shell,
+  page forms, flow steps, CSRF/escaping, security footer, no-navigation rule,
+  3 strings, 12 randomized triangle slots, animation keyframes, responsive
+  breakpoint, and reduced-motion rules. Related registration, password-reset,
+  and Google tests assert the new class names.
+- **Manual HTTP checks:** `/api/health`, `/login`, `/register`,
+  `/forgot-password`, `/reset-password`, and `/css/app.css` returned 200;
+  `/register/verify` without pending session returned the expected 302 to
+  `/register`. Auth page bodies contained the shell/security footer, no nav,
+  exactly 3 string layers, and 12 shapes. Served CSS included desktop grid,
+  992px stack breakpoint, and reduced-motion slowdown.
+- **Result:** full suite 178/178, PHP lint clean on changed PHP files, and
+  `git diff --check` clean. Headless browser viewport inspection was not
+  available because the installed Firefox/GeckoDriver Snap launchers could not
+  run in this environment; responsive rules were checked in tests and served
+  CSS instead.
+
 ## 4. Definition of Done (every phase)
 
 - [ ] Feature implemented with minimal, readable code.
@@ -339,8 +359,9 @@
   pre-existing orphaned dev-upload files were intentionally left untouched.
 - [x] Docs reflect final state.
 - [x] All UI pages follow `docs/_config/design-system.md` (tokens, shells, partials) and tests cover the design system.
-- [x] Login/register and email-verification/forgot/reset pages use claymorphism
-  `layout_auth` with animated tinted-glass background and no navigation header.
+- [x] Login/register and email-verification/forgot/reset pages use the Meridian
+  banking split screen (`layout_auth`, animated brand panel, light form panel)
+  with no navigation header (Phase 15).
 - [x] Google SSO flow covered by fake-client tests + curl smoke; button hidden without config; live Google consent verified 2026-12-24 with real client credentials in local `.env`.
 - [x] Google-created accounts receive one Google-specific welcome email best-effort (verified 2026-12-25); returning/linked/failed callbacks send none and mail failure never blocks login.
 - [x] Email OTP verification/welcome/password reset live SMTP delivery verified by the user 2026-12-25 with real credentials in local `.env` only.

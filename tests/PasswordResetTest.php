@@ -214,12 +214,12 @@ test('forgot password page renders clay form with csrf and no navigation', funct
     $response = $controller->showForgot(new Request('GET', '/forgot-password', ['email' => 'prefill@example.test']));
     assertSame(200, $response->getStatus());
     $body = $response->getBody();
-    assertContains('class="auth-clay-card"', $body);
+    assertContains('class="auth-panel"', $body);
     assertContains('action="/forgot-password"', $body);
     assertContains('name="_csrf"', $body);
     assertContains('name="email"', $body);
     assertContains('prefill@example.test', $body);
-    assertContains('class="clay-btn', $body);
+    assertContains('class="auth-btn', $body);
     assertFalse(str_contains($body, 'public-nav'));
     assertFalse(str_contains($body, 'app-sidebar'));
     assertFalse(str_contains($body, '<nav'));
@@ -229,7 +229,7 @@ test('forgot password page renders clay form with csrf and no navigation', funct
     $resetPage = $controller->showReset(new Request('GET', '/reset-password', ['email' => 'reset@example.test']));
     assertSame(200, $resetPage->getStatus());
     $resetBody = $resetPage->getBody();
-    assertContains('class="auth-clay-card"', $resetBody);
+    assertContains('class="auth-panel"', $resetBody);
     assertContains('action="/reset-password"', $resetBody);
     assertContains('name="code"', $resetBody);
     assertContains('name="password_confirmation"', $resetBody);

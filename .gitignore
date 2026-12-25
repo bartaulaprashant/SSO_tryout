@@ -2,3 +2,4 @@
 /vendor/
 storage/uploads/*
 storage/test-uploads/
+.superpowers/

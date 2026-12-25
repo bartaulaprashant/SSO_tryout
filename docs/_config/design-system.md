@@ -92,14 +92,14 @@ canvas/text, links = maroon.
 - `--font-body`: `"Inter", system-ui, -apple-system, "Segoe UI", sans-serif`
 - Loaded via Google Fonts in `templates/layout.php` (weights: Cormorant 500/600/700
   + 500 italic; Inter 400/500/600/700).
-- Headings `h1–h6`, `.app-page-title`, `.note-card__title`, `.auth-card__title`,
+- Headings `h1–h6`, `.app-page-title`, `.note-card__title`, `.auth-title`,
   `.empty-state__title`, `.hero__title`: Cormorant Garamond, weight 700, ink,
   tight line-height (`1.05–1.15`).
 - Page title: `clamp(2rem, 4vw, 2.75rem)`. Hero title: `clamp(2.5rem, 6vw, 4rem)`.
 - Body: Inter, `1rem`, line-height `1.6`; metadata/small: `.875rem` / `.75rem`.
 - Eyebrow/label: Inter, `600`, uppercase, `0.75rem`, letter-spacing `.12em`,
   color maroon (`--color-maroon-700`) or muted on tinted headers.
-- Brand wordmark: Cormorant Garamond 700, `1.5rem`, letter-spacing `.01em`.
+- Auth wordmark: Inter 700, uppercase with wide tracking; the M monogram and brand headline use Cormorant Garamond.
 
 ### 3.3 Spacing, radius, borders, motion
 
@@ -112,20 +112,15 @@ canvas/text, links = maroon.
 - Borders: `--border: 1px solid var(--color-border)`; prominent interactive
   containers use `--border-strong: 1px solid var(--color-border-strong)`.
 - Elevation: `none` on normal app pages. Do not add `box-shadow` for
-  cards/buttons/dropdowns outside the auth claymorphism exception. Focus states
+  cards/buttons/dropdowns outside the auth brand-stage exception. Focus states
   use `outline: 2px solid var(--color-focus)` with `outline-offset: 2px` (or a
   3px focus ring where outline is clipped).
 - Motion: short and subtle only (`150ms ease` color/border/transform); respect
   `prefers-reduced-motion`. No decorative animation outside the auth page
   background (see §5.5).
-- Auth clay tokens (auth pages only): `--clay-radius-xl: 34px`,
-  `--clay-radius-lg: 18px`, `--clay-radius-sm: 14px`, `--clay-surface-light`,
-  `--clay-surface-mid`, `--clay-surface-deep`, `--clay-shadow`,
-  `--clay-shadow-inset`, `--clay-shadow-button`,
-  `--clay-shadow-button-hover`. Auth claymorphism uses a dark charcoal clay
-  variant (dark surfaces, light text, dark inset fields) with soft stacked
-  outer/inset shadows, large radii, and subtle gradients; never reuse these
-  tokens on standard app pages.
+- Legacy `--clay-*` variables remain in `:root` but are not used by the current
+  auth form. Auth forms use the standard surface, border, radius, and focus
+  tokens; do not use the legacy clay variables for new UI.
 - Iconography: Bootstrap Icons via CDN
   (`bootstrap-icons@1.11.3/font/bootstrap-icons.min.css`). Default icon size is
   inherited from text; decorative icons always include `aria-hidden="true"`.
@@ -180,7 +175,7 @@ also pass `errors` and `old` as needed.
 |---|---|
 | Notes list (`/notes`) | Full app content width; stacked note cards; search bar above |
 | Note view / create / edit | Centered `col-lg-8 mx-auto`; page header + `.surface-card` |
-| Auth (`/login`, `/register`, `/register/verify`, `/forgot-password`, `/reset-password`) | `layout_auth` only (no nav/footer): centered `.auth-clay-card` on animated tinted-glass `.auth-page` stage |
+| Auth (`/login`, `/register`, `/register/verify`, `/forgot-password`, `/reset-password`) | `layout_auth` only (no nav/footer): responsive `.auth-shell` split between animated `.auth-brand` and light `.auth-main` form panel |
 | Home | Public shell; `.hero` split/stacked editorial panel + feature grid |
 | Errors | Centered compact `.error-state` section; status code as display serif |
 
@@ -253,121 +248,69 @@ Authenticated pages start with `partials/page-header.php`:
 - Actions row: primary "Save note" button with `bi-check-lg`; outline-secondary
   "Cancel" link back to note/list.
 
-### 5.5 Auth pages — Claymorphism + animated tinted glass
+### 5.5 Auth pages — Meridian banking split screen
 
-Login, register, email verification, forgot-password, and reset-password are a
-deliberate style exception to the crisp flat system; they must never include
-the navigation header, sidebar, or footer.
+The login, registration, email verification, and password recovery pages use a
+responsive split screen. They do not render the public navbar, app sidebar, or
+site footer. The auth copy uses the fictional placeholder brand “Meridian Bank,
+N.A.”; it is a learning-project identity, not an actual bank affiliation.
 
-- **Layout:** `templates/layout_auth.php` renders the full-screen `.auth-page`
-  stage. `AuthController`, `RegistrationController`, and
-  `PasswordResetController` must pass `layout_auth` for both GET and validation
-  error responses on their auth pages.
-- **Background animation:** `.auth-anim` holds exactly three `.auth-string`
-  elements, each rendering **one** full-width wavy string SVG
-  (`public/img/auth-strings-a.svg`, `-b.svg`, `-c.svg`; each SVG is a single
-  path in a `1440x200` viewBox; `background-repeat: no-repeat`,
-  `aspect-ratio: 1440 / 200`, no tiling). Each element travels from above the
-  viewport to below it via `transform: translate3d` (`-18vh` → `118vh`,
-  `@keyframes auth-strings-flow`, 10s linear infinite, GPU-composited).
-  Staggered delays `-3.33s` and `-6.67s` keep exactly 2–3 strings visible on
-  screen at any moment, flowing top-to-bottom; opacity/tonal differences add
-  depth. Reduced-motion slows the same loop to 18s with delays `-6s` / `-12s`.
-  No JavaScript required.
-- **Neutral triangle field:** `.auth-shapes` holds 12 `.auth-shape` spans
-  (`.auth-shape--1` … `--12`) rendered as static `clip-path` triangles in the
-  auth-neutral grey tokens `--auth-shape-light/mid/dim/deep` (`#c7c4be`,
-  `#8f9098`, `#5e5f67`, `#3f4047`) defined in `:root` beside the clay tokens
-  (used only on auth pages). `layout_auth.php` shuffles 12 unique position
-  slots from the CSS pool `.auth-slot--1` … `--24` on every render and adds
-  one as `auth-slot--N` to each shape, so placements are random per page load
-  without inline styles. Base sizes are 24–30px via `--auth-shape-size`,
-  keeping the box × keyframe scale within 21–36px (21.6–36.0px). Three
-  seamless, transform-and-opacity loops run interchangeably:
-  `auth-shapes-rotate`, `auth-shapes-drift`, `auth-shapes-pulse` (13–21s
-  ease-in-out, negative delays, 0%/100% rotations multiples of 360deg),
-  animating only `translate3d`, `rotate`, `scale` (0.9–1.2), and `opacity`
-  (0.35×–1.3× of each shape's base opacity via
-  `calc(var(--auth-shape-opacity) * …)`), with `will-change: transform`.
-  Shapes are rendered after `.auth-glass` (above the glass and string layers)
-  and below `.auth-stage` (z-index 1, the clay card/form), remaining
-  `pointer-events: none` and `aria-hidden`. Reduced motion slows the same
-  loops without freezing them (`--auth-shape-slowdown: 1.5`, ~19.5–31.5s) and
-  excludes `.auth-shape` from the global reduced-motion duration clamp.
-- **Monochrome tint:** the auth stage uses a black/charcoal gradient with gray
-  radial sheens; all three SVG string assets use white/gray strokes only (no
-  maroon, gold, or sage). `.auth-glass` sits above the animation and below the
-  card with `backdrop-filter: blur(9px) saturate(0.35)`, a translucent
-  black/gray tint gradient, subtle inner glow/vignette, and a solid dark tint
-  fallback via `@supports not (backdrop-filter)`. The animation stays visible
-  but softened behind this tinted glass.
-- **Dark clay form:** the form matches the black-tinted background —
-  `.auth-clay-card` uses a charcoal clay gradient (`--clay-surface-light: #383840`,
-  `--clay-surface-mid: #27272e`, `--clay-surface-deep: #19191f`) with light
-  cream text, translucent 1px light border, and dark/light clay inset shadows.
-  Titles are `#f7f4ef`, subtitles `#b8b4b2`, labels `#e3dfdb`. Inputs use a
-  darker inset gradient (`#121216` → `#1d1d23`), light text, gray focus ring;
-  checkboxes are dark clay with maroon checked state; switch links use
-  maroon-200 on dark; alerts keep pastel Bootstrap backgrounds with dark clay
-  shadows. Maroon remains only as the brand accent on the icon tile and submit
-  button.
-- **Stage:** `.auth-stage > .auth-stage__inner` centers flash alerts and content
-  in a `max-width: 460px` column, vertically centered in the viewport.
-- **Clay card:** `.auth-clay-card` — large `--clay-radius-xl` (34px), dark
-  charcoal gradient surface, translucent 1px highlight border, layered dark
-  clay shadow (`--clay-shadow`), generous padding. Header has `.clay-icon`
-  (maroon clay squircle), eyebrow, serif `.auth-clay__title`
-  ("Create account"/"Log in"), and muted subtitle.
-- **Clay inputs:** `.clay-input` — puffy dark inset clay shadow
-  (`--clay-shadow-inset`), 14px radius, dark gradient field (`#121216` →
-  `#1d1d23`), light text, gray focus border + 4px white glow ring; labels
-  `.clay-label` (light); helper `.clay-help` (muted gray). Checkbox uses
-  `.clay-check` with a dark rounded clay checkbox and maroon checked state.
-- **Clay button:** `.clay-btn` — full-width maroon gradient pill-like (18px
-  radius) with layered 3D clay shadow, hover lift/brightness, active press
-  inset shadow, clear focus outline.
-- **Google SSO button:** rendered only when Google OAuth config is present —
-  `.auth-clay__google` wrapper holds a CSRF-protected POST form to
-  `/auth/google` (`.clay-btn.clay-btn--google`, neutral dark charcoal clay
-  gradient with light text and the same radius/shadow shape; maroon stays
-  reserved for the primary submit button) followed by `.auth-clay__divider`
-  ("or" with hairline rules, `role="separator"`). Label: "Continue with
-  Google" with a `bi-google` icon (`aria-hidden`). Placed above the form
-  errors and password form; keeps `layout_auth` and no navigation.
-- Form errors use `partials/form-errors.php` and flash uses
-  `partials/flash.php`; `.auth-clay-card .app-alert` and stage flash alerts are
-  softened to match clay shadows.
-- Login includes "Remember me for 30 days" checkbox and keeps
-  `name="remember"` (test dependency); the "Forgot password?" link sits in
-  `.auth-clay__forgot` below the password field. Register keeps username helper
-  text "3–30 characters: letters, numbers, underscores.", password min 8, and
-  confirmation field plus the required email field (`name="email"`). Bottom
-  switch link ("Already have an account? Log in" / "Need an account? Register")
-  uses `.auth-clay__switch`.
-- **Verification & reset pages:** `/register/verify`, `/forgot-password`, and
-  `/reset-password` reuse `.auth-clay-card`, `.clay-icon`, `.clay-field`,
-  `.clay-input`, `.clay-btn`, `partials/form-errors`, and `.auth-clay__switch`;
-  all forms are CSRF-protected and have no navigation. The verify page shows
-  the pending email, a 6-digit OTP input styled with `.clay-input--otp`
-  (centered 1.25rem/600 weight with 0.5em letter spacing), a secondary resend
-  POST form with `.auth-clay__resend` spacing (using `.clay-btn--google`
-  secondary clay style), and a "Start registration over" link. Forgot-password
-  has an email field and "Send reset code" button. Reset-password has email,
-  OTP (`.clay-input--otp`), new password, and confirmation fields with links to
-  request another code / back to login.
-- **Auth clay helpers added Phase 13:** `.clay-input--otp` (OTP input
-  typography/spacing), `.auth-clay__forgot` (right-aligned small link block
-  under the login password field; `maroon-200` link, cream hover), and
-  `.auth-clay__resend` (top margin for the resend POST form). Do not introduce
-  other auth-only color/shape exceptions.
-- **Reduced motion:** `prefers-reduced-motion: reduce` shortens all other
-  animations/transitions, but the auth string flow (slowed to 18s, delays
-  `-6s` / `-12s`) and neutral triangle loops (`--auth-shape-slowdown: 1.5`)
-  are the core requested visuals and stay gently running; the global reduced
-  motion rule excludes `.auth-string` and `.auth-shape`. The tinted glass and
-  clay card remain fully usable; clay hover transforms are disabled.
-- **Responsive:** at `<576px`, stage padding becomes `1rem`, card radius 28px,
-  padding shrinks, and clay icon reduces to 58px.
+- **Shell:** `templates/layout_auth.php` renders `.auth-shell` with a desktop
+  two-column grid (`minmax(420px, 44%) minmax(0, 1fr)`). `.auth-brand` is the
+  dark animated left panel; `.auth-main` is the cream form panel, with
+  `.auth-main__inner` capped at 430px. The browser title ends in “— Meridian
+  Bank”. Controllers continue to use `layout_auth` for normal and validation
+  responses.
+- **Brand panel:** `.auth-brand__content` carries the M monogram, MERIDIAN /
+  PRIVATE BANKING lockup, serif “Banking, quietly secure.” headline, short
+  trust copy, three security chips, and the fictional Member FDIC / Equal
+  Housing Lender line. The chips name 256-bit encryption, OTP verification,
+  and private-by-design intent.
+- **Animation:** `.auth-anim` contains exactly three `.auth-string` elements,
+  each rendering one full-width string SVG (`public/img/auth-strings-a.svg`,
+  `-b.svg`, `-c.svg`; one path each in a `1440x200` viewBox,
+  `background-repeat: no-repeat`, `aspect-ratio: 1440 / 200`). They travel from
+  `-18vh` to `118vh` with `auth-strings-flow` (10s linear, staggered by
+  `-3.33s` / `-6.67s`); reduced motion changes this to 18s and delays `-6s` /
+  `-12s`. `.auth-glass` softens the stage with a 9px backdrop blur and a
+  fallback tint. `.auth-shapes` contains 12 decorative triangles with 12
+  unique per-render slots drawn from `.auth-slot--1`…`--24`. Their three loops
+  animate transform and opacity; reduced motion slows them by 1.5 and keeps
+  them moving. The global reduced-motion clamp excludes strings and shapes.
+- **Form panel:** page content is a semantic `.auth-panel`, without card
+  chrome. `.auth-eyebrow`, `.auth-title`, and `.auth-subtitle` introduce the
+  page. Fields use `.auth-field`, `.auth-label`, `.auth-input`, and
+  `.auth-help`; inputs pair `form-control auth-input`. `.auth-input--otp`
+  centers and spaces the six-digit code. Controls use the normal surface,
+  border, focus-ring, and small-radius tokens.
+- **Actions and flow:** `.auth-btn` is a full-width maroon primary action;
+  `.auth-btn--google` is a white bordered secondary action. Google SSO appears
+  only when configured and retains “Continue with Google”; `.auth-divider`
+  separates it from password login/registration. Login keeps `name="remember"`
+  and the right-aligned `.auth-forgot` link. Registration and verification
+  pages use `.auth-steps` with “Step 1 of 2 · Account” / “Step 2 of 2 · Verify
+  email”; password recovery uses “Step 1 of 2 · Request code” / “Step 2 of 2 ·
+  New password”. Each page has `.auth-secure`, a lock icon and the TLS/security
+  guidance copy. Forms retain their existing actions, field names, CSRF
+  protection, error and flash partials, and redirect behavior.
+- **Copy deck:**
+
+  | Page | Eyebrow | Title | Primary action | Step |
+  |---|---|---|---|---|
+  | Login | Secure access | Welcome back | Sign in securely | — |
+  | Register | Open an account | Open your account | Create account | Step 1 of 2 · Account |
+  | Verify | Verify it's you | Enter your verification code | Verify email | Step 2 of 2 · Verify email |
+  | Forgot | Account recovery | Reset your password | Send reset code | Step 1 of 2 · Request code |
+  | Reset | Account recovery | Choose a new password | Reset password | Step 2 of 2 · New password |
+
+- **Responsive:** below 992px `.auth-shell` stacks into one column and the
+  brand becomes a compact 220px top band; headline, copy, chips, and legal line
+  hide. Below 576px the band is 176px and form padding tightens. The form stays
+  usable at 320px.
+- **Accessibility and security:** every field has a label, decorative icons
+  have `aria-hidden="true"`, the Google divider has `role="separator"`, and
+  step groups have accessible names. All dynamic values use `\App\View::e()`;
+  POST forms keep `_csrf`. No inline styles or JavaScript are used.
 
 ### 5.6 Home page
 
@@ -395,8 +338,8 @@ the navigation header, sidebar, or footer.
 
 - `.surface-card`: `--color-surface` background, 1px `--color-border-strong`,
   `--radius-lg`, no shadow, padding `1.5rem` (`1.25rem` on small screens).
-- `.auth-card`, `.note-card`, `.feature-card`, `.attachment-card` all share the
-  flat bordered language. Do not use Bootstrap `.shadow*` or `.rounded-*`
+- `.note-card`, `.feature-card`, and `.attachment-card` share the flat
+  bordered language. Do not use Bootstrap `.shadow*` or `.rounded-*`
   utilities for new layout surfaces unless this doc is updated.
 
 ### 6.2 Buttons
@@ -519,8 +462,7 @@ Action descriptor for `page-header`:
 
 **Don't**
 - Don't introduce gradients, glassmorphism, heavy shadows, or pill-shaped
-  buttons on standard app pages (auth pages are the documented claymorphism
-  exception in §5.5).
+  buttons on standard app pages (the dark animated auth brand panel is specified in §5.5).
 - Don't add a navigation header, sidebar, or footer to `/login`, `/register`,
   `/register/verify`, `/forgot-password`, or `/reset-password`; keep them on
   `layout_auth`.
@@ -536,8 +478,8 @@ Action descriptor for `page-header`:
       home, error) rather than inventing a layout.
 - [ ] Pass `title`, `authUser`, `csrfToken`, `flash` from the controller.
 - [ ] Use `page-header`, `flash`, `form-errors`, and `empty-state` partials
-      where applicable; auth pages use `layout_auth` + `.auth-clay-card` and
-      never render navigation.
+      where applicable; auth pages use `layout_auth` + `.auth-shell` /
+      `.auth-panel` and never render navigation.
 - [ ] Use only tokens/`app-*` classes and existing Bootstrap utilities; add new
       tokens/classes to `app.css` and document them here if truly needed.
 - [ ] Escape all output with `\App\View::e()`, include `_csrf` on all POST forms.

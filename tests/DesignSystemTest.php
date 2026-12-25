@@ -164,7 +164,7 @@ test('authenticated note pages use design classes and partials', function (): vo
     assertFalse(str_contains($formBody, 'current-attachment'), 'note without attachment should not show current strip');
 });
 
-test('auth pages use claymorphism layout without navigation header', function (): void {
+test('auth pages use banking split-shell layout without navigation header', function (): void {
     $view = new View(BASE_PATH . '/templates');
 
     $login = $view->render('auth/login', [
@@ -176,22 +176,27 @@ test('auth pages use claymorphism layout without navigation header', function ()
         'flash' => [],
     ], 'layout_auth');
 
-    assertContains('class="auth-page"', $login);
-    assertContains('class="auth-string auth-string--a"', $login);
-    assertContains('class="auth-string auth-string--b"', $login);
-    assertContains('class="auth-string auth-string--c"', $login);
-    assertTrue(substr_count($login, 'class="auth-string ') === 3, 'auth page must render exactly three single-string layers');
-    assertContains('class="auth-glass"', $login);
-    assertContains('class="auth-clay-card"', $login);
-    assertContains('class="form-control clay-input"', $login);
+    assertContains('class="auth-shell"', $login);
+    assertContains('class="auth-brand"', $login);
+    assertContains('class="auth-main"', $login);
+    assertContains('class="auth-brand__mark"', $login);
+    assertContains('class="auth-brand__name"', $login);
+    assertContains('class="auth-brand__tag"', $login);
+    assertContains('auth-brand__headline', $login);
+    assertContains('Banking,', $login);
+    assertContains('auth-brand__copy', $login);
+    assertContains('auth-brand__legal', $login);
+    assertContains('class="auth-main__inner"', $login);
+    assertContains('class="form-control auth-input"', $login);
     assertContains('name="_csrf" value="login-tok"', $login);
     assertContains('name="remember"', $login);
     assertContains('bi-box-arrow-in-right', $login);
     assertContains('Username or email', $login);
     assertContains('href="/forgot-password"', $login);
+    assertContains('class="auth-secure"', $login);
     assertFalse(str_contains($login, 'public-nav'), 'auth page must not render public navbar');
     assertFalse(str_contains($login, 'app-sidebar'), 'auth page must not render sidebar');
-    assertFalse(str_contains($login, '<nav'), 'auth page must not render navigation markup');
+    assertFalse(str_contains($login, '<nav>'), 'auth page must not render navigation markup');
     assertFalse(str_contains($login, 'app-footer'), 'auth page must not render app footer');
 
     $register = $view->render('auth/register', [
@@ -203,7 +208,8 @@ test('auth pages use claymorphism layout without navigation header', function ()
         'flash' => ['success' => ['Welcome']],
     ], 'layout_auth');
 
-    assertContains('class="auth-clay-card"', $register);
+    assertContains('class="auth-panel"', $register);
+    assertContains('Step 1 of 2 · Account', $register);
     assertContains('name="_csrf" value="register-tok"', $register);
     assertContains('value="&lt;bob&gt;"', $register);
     assertContains('name="email"', $register);
@@ -211,18 +217,39 @@ test('auth pages use claymorphism layout without navigation header', function ()
     assertContains('Username is already taken.', $register);
     assertContains('app-alert--success', $register);
     assertFalse(str_contains($register, 'public-nav'));
-    assertFalse(str_contains($register, '<nav'), 'register page must not render navigation markup');
+    assertFalse(str_contains($register, '<nav>'), 'register page must not render navigation markup');
 });
 
-test('new auth flow pages use clay layout, csrf, partials, and no navigation', function (): void {
+test('new auth flow pages use banking layout, csrf, partials, and no navigation', function (): void {
     $view = new View(BASE_PATH . '/templates');
     $pages = [
-        'auth/verify-email' => ['email' => 'ver@example.test'],
-        'auth/forgot-password' => [],
-        'auth/reset-password' => ['old' => ['email' => 'res@example.test']],
+        'auth/verify-email' => [
+            'extra' => ['email' => 'ver@example.test'],
+            'email' => 'ver@example.test',
+            'step' => 'Step 2 of 2 · Verify email',
+            'hasOtp' => true,
+            'actions' => ['/register/verify', '/register/verify/resend'],
+            'links' => ['/register'],
+        ],
+        'auth/forgot-password' => [
+            'extra' => [],
+            'email' => null,
+            'step' => 'Step 1 of 2 · Request code',
+            'hasOtp' => false,
+            'actions' => ['/forgot-password'],
+            'links' => ['/login'],
+        ],
+        'auth/reset-password' => [
+            'extra' => ['old' => ['email' => 'res@example.test']],
+            'email' => 'res@example.test',
+            'step' => 'Step 2 of 2 · New password',
+            'hasOtp' => true,
+            'actions' => ['/reset-password'],
+            'links' => ['/forgot-password', '/login'],
+        ],
     ];
 
-    foreach ($pages as $template => $extra) {
+    foreach ($pages as $template => $contract) {
         $html = $view->render($template, array_merge([
             'title' => 'Auth flow',
             'csrfToken' => 'tok-' . $template,
@@ -230,23 +257,33 @@ test('new auth flow pages use clay layout, csrf, partials, and no navigation', f
             'old' => [],
             'authUser' => null,
             'flash' => ['success' => ['Saved']],
-        ], $extra), 'layout_auth');
+        ], $contract['extra']), 'layout_auth');
 
-        assertContains('class="auth-clay-card"', $html, $template);
-        assertContains('name="_csrf" value="tok-' . $template . '"', $html, $template);
-        assertContains('form-control clay-input', $html, $template);
-        assertContains('clay-btn', $html, $template);
-        assertContains('Incorrect &lt;code&gt;', $html, $template);
+        assertContains('class="auth-panel"', $html, $template . ' must have auth-panel');
+        assertContains('name="_csrf" value="tok-' . $template . '"', $html, $template . ' must have csrf');
+        assertContains('form-control auth-input', $html, $template . ' must have form-control auth-input');
+        assertContains('auth-btn', $html, $template . ' must have auth-btn');
+        assertContains('Incorrect &lt;code&gt;', $html, $template . ' must show error');
         assertFalse(str_contains($html, 'Incorrect <code>'), $template . ' must escape errors');
-        assertContains('app-alert--success', $html, $template);
+        assertContains('app-alert--success', $html, $template . ' must have success flash');
         assertFalse(str_contains($html, 'public-nav'), $template . ' must not render navbar');
         assertFalse(str_contains($html, 'app-sidebar'), $template . ' must not render sidebar');
-        assertFalse(str_contains($html, '<nav'), $template . ' must not render navigation');
+        assertFalse(str_contains($html, '<nav>'), $template . ' must not render navigation');
         assertFalse(str_contains($html, 'app-footer'), $template . ' must not render footer');
-        assertContains('class="auth-string auth-string--a"', $html, $template);
-        assertContains('class="auth-string auth-string--b"', $html, $template);
-        assertContains('class="auth-string auth-string--c"', $html, $template);
-        assertTrue(substr_count($html, 'class="auth-shape ') === 12, $template . ' must render 12 shapes');
+        if ($contract['hasOtp']) {
+            assertContains('auth-input--otp', $html, $template . ' must have otp input');
+        }
+        assertContains('class="auth-secure"', $html, $template . ' must have security footer');
+        assertContains($contract['step'], $html, $template . ' must show its flow progress');
+        if ($contract['email'] !== null) {
+            assertContains($contract['email'], $html, $template . ' must show the supplied email');
+        }
+        foreach ($contract['actions'] as $action) {
+            assertContains('action="' . $action . '"', $html, $template . ' must retain its form action');
+        }
+        foreach ($contract['links'] as $link) {
+            assertContains('href="' . $link . '"', $html, $template . ' must retain its link');
+        }
     }
 
     $verify = $view->render('auth/verify-email', [
@@ -304,11 +341,12 @@ test('auth pages render animated neutral triangle shapes above glass and below t
         }
         $glassPos = strpos($html, 'class="auth-glass"');
         $shapesPos = strpos($html, 'class="auth-shapes"');
-        $stagePos = strpos($html, 'class="auth-stage"');
+        $brandContentPos = strpos($html, 'class="auth-brand__content"');
+        $mainPos = strpos($html, 'class="auth-main"');
         assertTrue(
-            $glassPos !== false && $shapesPos !== false && $stagePos !== false
-                && $glassPos < $shapesPos && $shapesPos < $stagePos,
-            'auth shapes must paint above the glass/strings and below the form stage'
+            $glassPos !== false && $shapesPos !== false && $brandContentPos !== false && $mainPos !== false
+                && $glassPos < $shapesPos && $shapesPos < $brandContentPos && $brandContentPos < $mainPos,
+            'auth shapes must paint above the glass/strings and below the brand panel'
         );
     }
 
@@ -324,10 +362,7 @@ test('auth pages render animated neutral triangle shapes above glass and below t
         (bool) preg_match('/\.auth-shapes\s*\{[^}]*z-index:\s*0;[^}]*\}/', $css),
         '.auth-shapes must layer above the glass independently of DOM order'
     );
-    assertTrue(
-        (bool) preg_match('/\.auth-stage\s*\{[^}]*z-index:\s*1;[^}]*\}/', $css),
-        '.auth-stage must layer above the shapes'
-    );
+    assertContains('.auth-brand__content', $css);
     assertContains('clip-path: polygon(50% 0%, 100% 100%, 0% 100%)', $css);
     assertContains('@keyframes auth-shapes-rotate', $css);
     assertContains('@keyframes auth-shapes-drift', $css);
@@ -401,7 +436,7 @@ test('auth pages render animated neutral triangle shapes above glass and below t
     );
 });
 
-test('auth claymorphism styles and animated string assets exist', function (): void {
+test('auth banking styles and animated string assets exist', function (): void {
     $css = (string) file_get_contents(BASE_PATH . '/public/css/app.css');
     assertContains('@keyframes auth-strings-flow', $css);
     assertFalse(str_contains($css, 'auth-strings-flow-mirrored'), 'strings must all flow downward without tiling');
@@ -413,16 +448,15 @@ test('auth claymorphism styles and animated string assets exist', function (): v
     assertContains('animation-delay: -6.67s', $css);
     assertContains('*:not(.auth-string)', $css);
     assertContains('.auth-glass', $css);
-    assertContains('.auth-clay-card', $css);
-    assertContains('.clay-input', $css);
-    assertContains('.clay-btn', $css);
+    assertContains('.auth-main', $css);
+    assertContains('.auth-input', $css);
+    assertContains('.auth-btn', $css);
     assertContains('backdrop-filter', $css);
-    assertContains('--clay-radius-xl', $css);
-    assertContains('.clay-input--otp', $css);
-    assertContains('.auth-clay__forgot', $css);
-    assertContains('.auth-clay__resend', $css);
+    assertContains('.auth-input--otp', $css);
+    assertContains('.auth-secure', $css);
+    assertContains('.auth-steps', $css);
     assertContains('prefers-reduced-motion', $css);
-    assertContains('linear-gradient(145deg, #121216, #1d1d23)', $css);
+    assertContains('grid-template-columns: minmax(420px, 44%) minmax(0, 1fr)', $css);
     foreach (['a', 'b', 'c'] as $suffix) {
         assertTrue(
             is_file(BASE_PATH . '/public/img/auth-strings-' . $suffix . '.svg'),
@@ -439,7 +473,7 @@ test('design system document and tokens stay present', function (): void {
     foreach ([
         'Cormorant Garamond',
         'Bootstrap Icons',
-        'Sidebar',
+        'Auth pages',
         '--color-maroon-600',
         'partials/page-header.php',
         'Checklist for Any New Page',
@@ -449,7 +483,7 @@ test('design system document and tokens stay present', function (): void {
 
     $css = (string) file_get_contents(BASE_PATH . '/public/css/app.css');
     assertContains('--color-maroon-600', $css);
-    assertContains('.app-sidebar', $css);
+    assertContains('.auth-shell', $css);
     assertContains('.note-card', $css);
     assertContains('prefers-reduced-motion', $css);
 });

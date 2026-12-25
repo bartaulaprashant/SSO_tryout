@@ -9,9 +9,9 @@
 
 ## Current Status
 
-- **Phase:** Phases 0–14 complete — design system, clay auth, triangle motion, Google SSO, email verification/welcome/password reset OTP, Google-created account welcome email
-- **ICM:** Active from project start (2026-12-22); every phase ran through the staged ICM loop in `docs/stages/`
-- **Status:** Suite green (178/178); email OTP verification/welcome email/password reset implemented 2026-12-25 (Composer `phpmailer/phpmailer` v7.5.0, session-only pending registration, hashed OTPs, `password_reset_otps`, `session_version` session invalidation; manual curl smoke 208/0 using a local SMTP catcher; live SMTP delivery with real credentials in local `.env` confirmed working end-to-end 2026-12-25); Google-created accounts now receive one Google-specific welcome email best-effort on actual auto-creation (returning/linked/failed callbacks excluded; failure logged only; manual CLI + local SMTP catcher harness 20/20); Google SSO live sign-in verified 2026-12-24; dev DB wiped again 2026-12-25 on user request (all 4 tables kept, 0 rows, identities reset; two pre-existing orphan uploads left); auth/API protection model unchanged (`docs/_config/architecture.md` §5); all pages follow `docs/_config/design-system.md`; feature hardening deferred to a future session starting at `01_plan`
+- **Phase:** Phases 0–15 complete — Basic PHP Notes app with authentication, Google SSO, email OTP/password reset, and Meridian banking auth UI
+- **ICM:** Active from project start (2026-12-22); each phase followed the staged loop in `docs/stages/`
+- **Status:** Phase 15 accepted 2026-12-25; current suite 178/178; auth routes and CSS HTTP smoke passed; changed PHP files lint clean. The desktop/mobile browser viewport could not be captured because Firefox/GeckoDriver Snap launchers could not run in this environment; responsive CSS and tests passed, and the user accepted the verification.
 - **Last updated:** 2026-12-25
 
 ## Phase Tracker
@@ -33,6 +33,7 @@
 | 12    | Google SSO (OAuth 2.0 / OIDC)                   | Done        | 143/143 | Done (live verified 2026-12-24) | Done |
 | 13    | Email OTP verification, welcome email & password reset | Done | 173/173 | Done (208/0 curl smoke; live SMTP verified 2026-12-25) | Done |
 | 14    | Google-created account welcome email               | Done        | 178/178 | Done (20/20 manual CLI+SMTP harness 2026-12-25) | Done |
+| 15    | Meridian banking auth UI redesign                  | Done        | 178/178 | Done (HTTP smoke; visual viewport unavailable, accepted 2026-12-25) | Done |
 
 ## Phase 0 Tasks
 
@@ -272,6 +273,25 @@
 - [x] Verification: `/api/health` + `/login` 200; CLI fake-Google + real PHPMailer + local SMTP catcher harness 20/20 (one Google welcome via SMTP, no resend/link/failure emails, failure logged, login succeeds); test DB cleaned (`gwsmoke_users=0`), catcher stopped; dev DB untouched
 - [x] Docs updated: `requirements.md` v1.3 (FR-16/AC 9), `architecture.md` §5, `conventions.md`, `testing.md` Phase 14/checklist, `decisions.md`, this file; stage outputs cleaned
 
+## Phase 15 Tasks
+
+- [x] Plan approved: Option A, split brand/form auth screen; retain existing
+      auth behavior, routes, fields, and Google SSO.
+- [x] Build: responsive `.auth-shell`, animated `.auth-brand`, light auth
+      forms, step indicators, and security footer across all five auth pages.
+- [x] Preserve the three string layers, 12 unique randomized shape slots,
+      reduced-motion behavior, and no-navigation auth shell.
+- [x] Restore and retain shared partial, public/app shell, and authenticated
+      note design tests while updating auth design assertions.
+- [x] Lint changed PHP files; full suite 178/178.
+- [x] HTTP smoke: health, login, register, forgot/reset, CSS; verify route
+      without pending session redirects; no nav; 3 strings + 12 shapes.
+- [x] User accepted Stage 04 on 2026-12-25. Firefox viewport capture was
+      unavailable in the session; mobile/desktop CSS rules and test assertions
+      passed.
+- [x] Canonical design/testing/decision/progress docs updated; stage outputs
+      cleaned.
+
 ## Environment Blocker
 
 Resolved 2026-12-22: `pdo_pgsql` and `pgsql` now loaded in PHP 8.5.4.
@@ -398,56 +418,22 @@ pre-existing orphaned `storage/uploads/` files were left untouched.
 | 2026-12-25 | 14    | live server `/api/health` + `/login` | Pass | Health 200 JSON; login 200 containing `Continue with Google`; new `index.php` wiring loads |
 | 2026-12-25 | 14    | CLI Google callback + real PHPMailer + local SMTP catcher harness | Pass | 20/20 checks: one Google-specific welcome email via SMTP for new account; none on returning/linking/failure; mail failure logged and login succeeds; test DB `gwsmoke_users=0`, catcher stopped, dev DB untouched |
 | 2026-12-25 | 14    | user-requested fresh dev DB wipe | Pass | `TRUNCATE users, remember_tokens, notes, password_reset_otps RESTART IDENTITY CASCADE`; 2 users removed before, all 4 tables kept, 0 rows after, identities reset; upload files untouched |
+| 2026-12-25 | 15    | `php -l` changed templates/tests | Pass | All changed PHP files clean |
+| 2026-12-25 | 15    | `php tests/run.php` | Pass | 178 passed, 0 failed; retained three existing design-system tests |
+| 2026-12-25 | 15    | curl auth routes + `/api/health` + CSS | Pass | health/auth/CSS 200; verify without pending state 302; no nav, 3 strings, 12 shapes; CSS desktop/mobile/reduced-motion rules present |
 
 ## Next Steps
 
-Phases 0–14 are complete. Every new task — feature, improvement, fix, or
-handoff — starts at `AGENTS.md` → `CONTEXT.md` and follows the full ICM stage
-loop: `docs/stages/01_plan` → `02_build` → `03_test` → `04_verify` →
-`05_document`.
+Phases 0–15 are complete. The full suite currently passes 178/178. Any new
+feature, improvement, or fix starts at `AGENTS.md` → `CONTEXT.md` and follows
+the ICM stage loop from `docs/stages/01_plan` through `05_document`.
 
-- **Google-created welcome email (verified 2026-12-25):** suite 178/178 and a
-  20/20 CLI fake-Google + real `PhpMailerMailer` + local SMTP catcher harness
-  confirmed newly auto-created Google accounts receive one Google-specific
-  welcome email (the helper `Continue with Google`, not password-login copy);
-  returning `google_sub`, email-linked existing accounts, and failed/conflict
-  callbacks send none; mail failure is logged only and never blocks login.
-  Canonical facts: `docs/_config/requirements.md` FR-16/AC 9,
-  `architecture.md` §5, `conventions.md`, `testing.md` Phase 14.
-
-- **Email OTP / password reset (verified 2026-12-25):** suite 173/173, manual
-  curl smoke 208/0 with a local SMTP catcher, and live SMTP delivery with real
-  credentials in local `.env` confirmed working end-to-end by the user. Real
-  credentials live only in local `.env` (`.env.example` keeps placeholders and
-  secrets are never documented). Fresh checkout requires `composer install`
-  (`phpmailer/phpmailer` v7.5.0; `vendor/` gitignored). Pending registration is
-  session-only; refresh on `/register/verify` clears pending and restarts;
-  password reset is eligible only for accounts with a non-null `password_hash`,
-  stays generic for unknown emails, and invalidates all app sessions, remember
-  tokens, and reset codes. Dev DB was wiped 2026-12-25 (4 tables kept); live
-  verification created 1 verified dev account, then a second user-requested
-  wipe same day truncated all 4 tables again (2 users removed, 0 rows,
-  identities reset); two pre-existing orphan `storage/uploads/` files left
-  untouched. Canonical facts: `docs/_config/requirements.md` FR-17/FR-18 + §6,
-  `architecture.md` §5, `design-system.md` §5.5, `testing.md` Phase 13,
-  `docs/shared/glossary.md`. Hardening is intentionally deferred to a future
-  session starting at `01_plan`.
-- **Google SSO (verified 2026-12-24):** live consent works with real Google
-  Cloud Web client keys in local `.env` (redirect URI
-  `http://localhost:8000/auth/google/callback`). For any deployment, update
-  both the Google Console Authorized redirect URI and `GOOGLE_REDIRECT_URI` to
-  the HTTPS host. Auth/SSO flow and token/session model are documented in
-  `docs/_config/architecture.md` §5; terms in `docs/shared/glossary.md`.
-  Limitations: logout is app-local (no Google/global SLO), no Google API
-  scopes/tokens stored, existing password accounts without an email cannot
-  auto-link (password login still works).
-- **Resume after handoff:** read `Current Status` and this section, then open
-  only the routed stage contract and its listed inputs.
-- **New feature or improvement:** enter at `01_plan`; map to FRs, list files,
-  tests, and manual checks, and wait for human scope approval before build.
-- **Before UI work:** read `docs/_config/design-system.md` and reuse its page
-  patterns, tokens/classes, and partials (auth pages use `layout_auth` + clay
-  pattern; Google button `.clay-btn--google` + `.auth-clay__divider`).
-- **Every change:** run `php -l` and `php tests/run.php`; keep
-  `docs/shared/progress.md`, affected `docs/_config/` references, and
-  `docs/_config/decisions.md` in sync.
+- **Phase 15:** The five auth pages use the Meridian banking split screen in
+  `docs/_config/design-system.md` §5.5. Existing auth behavior and the
+  animated brand stage remain covered by `tests/DesignSystemTest.php`.
+- **Email OTP/password reset and Google SSO:** canonical behavior remains in
+  `docs/_config/requirements.md`, `docs/_config/architecture.md`, and
+  `docs/_config/testing.md` (Phases 12–14). Real credentials remain only in
+  local `.env`; never copy them into docs.
+- **Resume:** read this status and the routed stage contract. For UI work,
+  follow the design-system patterns and shared partials.
